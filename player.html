@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Player — MNSX</title>
+    <meta name="description" content="Choose a sleeve, pull out the disc, place it on the turntable, and start playback. An interactive animated vinyl room.">
+    <link rel="stylesheet" href="styles.css">
+    <script src="high-contrast.js"></script>
+    <script src="navbar.js" defer></script>
+    <script>document.documentElement.classList.add('is-loading');</script>
+    <script src="app.js" defer></script>
+</head>
+<body>
+
+    <header class="topbar" id="top" data-navbar></header>
+
+    <main class="content">
+
+        <header class="intro">
+            <h2 class="intro-title">Choose a disc.</h2>
+            <ol class="steps">
+                <li><span>01</span> Pick a sleeve</li>
+                <li><span>02</span> Pull out the disc</li>
+                <li><span>03</span> Place it on the turntable</li>
+            </ol>
+        </header>
+
+        <noscript><p class="noscript">This page requires JavaScript to work.</p></noscript>
+
+        <div class="room">
+
+            <!-- ================= RECORD SHELF ================= -->
+            <section class="panel" id="shelfPanel" aria-labelledby="t-shelf">
+                <h2 class="panel-title" id="t-shelf">Record Shelf <span class="panel-sub">01 — Click a sleeve</span></h2>
+                <div class="shelf" id="shelf"></div>
+            </section>
+
+            <!-- ================= TURNTABLE ================= -->
+            <section class="panel" id="turntablePanel" aria-labelledby="t-deck">
+                <h2 class="panel-title" id="t-deck">Turntable <span class="panel-sub">02 — 33⅓ RPM</span></h2>
+
+                <div class="deck" id="deck">
+
+                    <div class="turntable" id="turntable">
+                        <span class="tt-led" aria-hidden="true"></span>
+                        <span class="tt-brand" aria-hidden="true">VR-33</span>
+
+                        <div class="platter-wrap" id="platterWrap">
+                            <div class="platter-ring"></div>
+                            <div class="platter-mat"></div>
+                            <div class="record-slot" id="recordSlot">
+                                <div class="vinyl on-platter" id="platterRecord" hidden></div>
+                            </div>
+                            <div class="spindle"></div>
+                        </div>
+
+                        <div class="arm-rest" id="armRest"></div>
+                        <div class="arm-base" id="armBase"></div>
+                        <div class="arm" id="arm" aria-hidden="true">
+                            <div class="arm-counter"></div>
+                            <div class="arm-tube"></div>
+                            <div class="arm-head"></div>
+                        </div>
+                    </div>
+
+                    <div class="deck-bottom">
+                        <div class="console">
+                            <div class="lcd" aria-live="polite">
+                                <span class="lcd-state" id="lcdState">NO DISC</span>
+                                <span class="lcd-title" id="lcdTitle">Choose a sleeve from the record shelf</span>
+                            </div>
+
+                            <div class="seek-row">
+                                <span class="time" id="tCur">0:00</span>
+                                <input class="range" id="seek" type="range" min="0" max="1000" value="0" step="1" aria-label="Playback position" disabled>
+                                <span class="time" id="tDur">0:00</span>
+                            </div>
+
+                            <div class="controls">
+                                <button type="button" class="ctl" id="btnPlay" aria-label="Play" disabled>
+                                    <svg class="ico play" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l12-7.5z" fill="currentColor"/></svg>
+                                    <svg class="ico pause" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="5" width="4" height="14" fill="currentColor"/><rect x="14" y="5" width="4" height="14" fill="currentColor"/></svg>
+                                </button>
+                                <button type="button" class="ctl" id="btnStop" aria-label="Stop" disabled>
+                                    <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" fill="currentColor"/></svg>
+                                </button>
+                                <button type="button" class="ctl" id="btnEject" aria-label="Eject disc" disabled>
+                                    <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4 3.5 14h17z M4 17h16v3H4z" fill="currentColor"/></svg>
+                                </button>
+                                <label class="vol">
+                                    <span>VOL</span>
+                                    <input class="range" id="vol" type="range" min="0" max="100" value="80" aria-label="Volume">
+                                </label>
+                            </div>
+                        </div>
+
+                        <div class="now-sleeve" id="nowSleeve" aria-label="Now playing sleeve">
+                            <span class="now-empty">Sleeve</span>
+                        </div>
+                    </div>
+
+                </div>
+            </section>
+        </div>
+    </main>
+
+    <footer class="footer">
+        <div class="footer-links">
+            <a href="privacy.html">Privacy Policy</a>
+            |
+            <a href="legal.html">Legal Notice</a>
+            |
+            <a href="#" class="high-contrast-toggle" role="button" aria-pressed="false" aria-label="Toggle high contrast mode">High Contrast Mode</a>
+        </div>
+        <p>&copy; 2024 MNSX</p>
+    </footer>
+
+    <!-- ================= OVERLAY: SLEEVE IN HAND ================= -->
+    <div class="overlay" id="overlay" role="dialog" aria-modal="true" aria-label="Selected sleeve" aria-hidden="true">
+        <div class="backdrop" id="backdrop"></div>
+
+        <div class="hero" id="hero" tabindex="-1" role="button" aria-label="Open sleeve">
+            <div class="hero-back"></div>
+            <button type="button" class="vinyl hero-vinyl" id="heroVinyl" aria-label="Take disc" tabindex="-1"></button>
+            <div class="hero-front" id="heroFront"></div>
+        </div>
+
+        <div class="hero-ui" id="heroUI">
+            <p class="hero-eyebrow" id="heroEyebrow"></p>
+            <h2 class="hero-title" id="heroTitle"></h2>
+            <p class="hero-artist" id="heroArtist"></p>
+            <p class="hero-track" id="heroTrack"></p>
+            <p class="hero-hint" id="heroHint" aria-live="polite"></p>
+            <button type="button" class="hero-cancel" id="heroCancel">Return to shelf</button>
+        </div>
+    </div>
+
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+    <script>
+    (function(){
+        const TRANSITION_MS = 360;
+        function onReady(){ document.documentElement.classList.remove('is-loading'); void document.documentElement.offsetWidth; document.documentElement.classList.add('is-loaded'); }
+        function handleClick(e){ if(e.defaultPrevented||e.button!==0||e.metaKey||e.ctrlKey||e.shiftKey||e.altKey) return; const a=e.target.closest('a'); if(!a) return; const href=a.getAttribute('href'); if(!href) return; if(a.target&&a.target!==''||href.indexOf('mailto:')===0||href.indexOf('tel:')===0) return; if(href.startsWith('http')&&new URL(href,location.href).origin!==location.origin) return; if(href.startsWith('#')) return; const targetUrl=new URL(href,location.href).href; if(targetUrl===location.href) return; e.preventDefault(); document.documentElement.classList.add('is-exiting'); setTimeout(()=>{ location.href=targetUrl }, TRANSITION_MS+30); }
+        if(document.readyState==='loading'){ document.addEventListener('DOMContentLoaded', onReady); } else { onReady(); }
+        document.addEventListener('click', handleClick, true);
+        window.addEventListener('pageshow', function(e){ if(e.persisted){ document.documentElement.classList.remove('is-exiting'); document.documentElement.classList.remove('is-loading'); document.documentElement.classList.add('is-loaded'); } });
+    })();
+    </script>
+
+    <script src="cookie-notice.js" defer></script>
+</body>
+</html>

@@ -1,0 +1,23 @@
+[
+  {
+    "id": "disc-001",
+    "title": "Forsaken",
+    "artist": "MNSX",
+    "file": "forsaken_demo.mp3",
+    "art": "rings"
+  },
+  {
+    "id": "disc-002",
+    "title": "Memory Leak",
+    "artist": "MNSX",
+    "file": "memory_leak_demo.mp3",
+    "art": "waves"
+  },
+  {
+    "id": "disc-003",
+    "title": "Textures",
+    "artist": "MNSX",
+    "file": "textures_demo.mp3",
+    "art": "bars"
+  }
+]

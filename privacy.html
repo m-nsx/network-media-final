@@ -7,6 +7,7 @@
     <title>Privacy Policy</title>
     <link rel="stylesheet" href="styles.css">
     <script src="high-contrast.js"></script>
+    <script src="navbar.js" defer></script>
     <script>document.documentElement.classList.add('is-loading');</script>
     <style>
         .policy {
@@ -59,25 +60,7 @@
 
 <body>
 
-    <header class="topbar">
-        <div class="topbar-left">
-            <a class="brand" href="index.html">
-                <!-- <img src="assets/img/icon.png" alt="mnsx logo" class="brand-logo"> -->
-                <h1 class="brand-title">MNSX</h1>
-            </a>
-        </div>
-        <div class="topbar-right">
-            <a class="menu-toggle" aria-label="Open navigation" aria-expanded="false" aria-controls="primaryNav">MENU</a>
-            <nav>
-                <ul id="primaryNav" class="nav-list">
-                    <li><a href="index.html">Home</a></li>
-                    <li><a href="about.html">About</a></li>
-                    <li><a href="projects.html">Projects</a></li>
-                    <li><a href="contact.html">Contact</a></li>
-                </ul>
-            </nav>
-        </div>
-    </header>
+    <header class="topbar" data-navbar></header>
 
     <main class="content">
         <section class="policy" aria-labelledby="policy-title">
@@ -174,32 +157,6 @@
             if(document.readyState==='loading'){ document.addEventListener('DOMContentLoaded', onReady); } else { onReady(); }
             document.addEventListener('click', handleClick, true);
             window.addEventListener('pageshow', function(e){ if(e.persisted){ document.documentElement.classList.remove('is-exiting'); document.documentElement.classList.remove('is-loading'); document.documentElement.classList.add('is-loaded'); } });
-        })();
-        </script>
-
-        <script>
-        (function(){
-            const toggle=document.querySelector('.menu-toggle');
-            const nav=document.getElementById('primaryNav');
-            if(!toggle||!nav) return;
-
-            function closeMenu(){
-                nav.classList.remove('is-open');
-                toggle.setAttribute('aria-expanded','false');
-            }
-
-            toggle.addEventListener('click',function(){
-                const isOpen=nav.classList.toggle('is-open');
-                toggle.setAttribute('aria-expanded',isOpen?'true':'false');
-            });
-
-            document.addEventListener('click',function(evt){
-                if(!nav.classList.contains('is-open')) return;
-                if(evt.target.closest('.topbar')) return;
-                closeMenu();
-            });
-
-            window.addEventListener('resize',function(){ if(window.innerWidth>1200) closeMenu(); });
         })();
         </script>
 

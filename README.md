@@ -17,7 +17,7 @@ The project is a dependency-free, static website. It uses semantic HTML, custom 
 
 Main areas include:
 
-- An animated landing page that appears once per browser session
+- An animated landing page that appears once per browser profile
 - A responsive music and project homepage
 - A biography and contact page
 - Streaming and social-platform links
@@ -51,10 +51,7 @@ Main areas include:
 
 - Featured singles and albums
 - Links to Spotify, Bandcamp, SoundCloud, Deezer and YouTube Music
-- Three custom audio demos:
-  - `Memory Leak`
-  - `Forsaken`
-  - `Textures`
+- Three custom audio demos
 - Shared playback control so only one demo plays at a time
 - Play, pause, seek and current-duration display
 
@@ -142,7 +139,7 @@ The website can also be opened directly in a browser, but a local HTTP server is
 
 ## Deployment
 
-This repository is compatible with GitHub Pages. Deploy the repository as a static site and configure the custom domain to match the `CNAME` value.
+This repository is compatible with GitHub Pages. Deploy the repository as a static site and configure the custom domain through GitHub Pages if needed.
 
 Recommended deployment settings:
 
@@ -153,11 +150,12 @@ Recommended deployment settings:
 
 ## Browser storage
 
-The site intentionally stores no personal account data. Two browser-storage keys control interface preferences:
+The site intentionally stores no personal account data. Its browser-storage keys control interface preferences:
 
 - `mnsx_high_contrast`: saves the high-contrast mode
 - `mnsx_seen_landing`: records that the animated landing has been shown
 - `mnsx_cookie_notice_dismissed_v2`: remembers notice dismissal for the browser session
+- `mnsx_hc_sync`: broadcasts a timestamp for cross-tab high-contrast updates
 
 Browser storage can be cleared through the browser settings at any time.
 

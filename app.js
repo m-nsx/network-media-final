@@ -1,0 +1,646 @@
+'use strict';
+/* =========================================================
+   VINYL ROOM — Logic
+   - Record shelf: loaded from assets/discs/ (list.json or directory listing)
+   - Sequence: sleeve -> disc -> turntable -> playback
+   - Audio: native HTMLAudioElement playback from assets/discs/
+   ========================================================= */
+(() => {
+
+/* ---------------------------------------------------------
+   Data & Disc Loading (assets/discs/)
+   --------------------------------------------------------- */
+const DISCS_DIR = 'assets/discs/';
+const DISCS_MANIFEST = DISCS_DIR + 'list.json';
+const AUDIO_EXT_RE = /\.(mp3|wav|ogg|flac|m4a|aac|opus)$/i;
+const ART_STYLES = ['rings', 'waves', 'bars', 'sun', 'tri', 'grid', 'checker', 'halftone'];
+const PALETTES = [
+  { bg:'#2b2b2b', fg:'#c1c1bd', ac:'#ff4040', label:'#ff4040', ink:'#2b2b2b' },
+  { bg:'#c1c1bd', fg:'#2b2b2b', ac:'#ff4040', label:'#2b2b2b', ink:'#c1c1bd' },
+  { bg:'#ff4040', fg:'#2b2b2b', ac:'#c1c1bd', label:'#2b2b2b', ink:'#ff4040' },
+  { bg:'#ecebe6', fg:'#2b2b2b', ac:'#ff4040', label:'#ff4040', ink:'#ecebe6' },
+  { bg:'#2b2b2b', fg:'#ff4040', ac:'#ecebe6', label:'#ecebe6', ink:'#2b2b2b' },
+  { bg:'#9e9d99', fg:'#2b2b2b', ac:'#ff4040', label:'#c1c1bd', ink:'#2b2b2b' },
+];
+
+function titleFromFilename(filename) {
+  const base = filename.split('/').pop().replace(/\.[^.]+$/, '');
+  return base.replace(/[_-]+/g, ' ').replace(/\s+/g, ' ').trim() || 'Untitled';
+}
+
+function resolveDiscPath(value) {
+  if (!value) return '';
+  if (/^(https?:)?\/\//i.test(value) || value.startsWith('/') || value.startsWith(DISCS_DIR)) {
+    return value;
+  }
+  return DISCS_DIR + value.replace(/^\.\//, '');
+}
+
+function normalizeDisc(item, index) {
+  const raw = typeof item === 'string' ? { file: item } : (item || {});
+  const fileOrSrc = raw.src || raw.file || '';
+  if (!fileOrSrc) return null;
+  const pal = PALETTES[index % PALETTES.length];
+  const src = resolveDiscPath(fileOrSrc);
+  return {
+    id: raw.id || `disc-${String(index + 1).padStart(3, '0')}`,
+    title: raw.title || titleFromFilename(fileOrSrc),
+    artist: raw.artist || 'MNSX',
+    src,
+    cover: raw.cover ? resolveDiscPath(raw.cover) : '',
+    art: ART_STYLES.includes(raw.art) ? raw.art : ART_STYLES[index % ART_STYLES.length],
+    bg: raw.bg || pal.bg,
+    fg: raw.fg || pal.fg,
+    ac: raw.ac || pal.ac,
+    label: raw.label || pal.label,
+    ink: raw.ink || pal.ink,
+  };
+}
+
+async function fetchManifestDiscs() {
+  try {
+    const res = await fetch(DISCS_MANIFEST, { cache: 'no-store' });
+    if (!res.ok) return [];
+    const data = await res.json();
+    const list = Array.isArray(data) ? data : (Array.isArray(data.tracks) ? data.tracks : []);
+    return list.map(normalizeDisc).filter(Boolean);
+  } catch {
+    return [];
+  }
+}
+
+async function fetchDirectoryDiscs() {
+  try {
+    const res = await fetch(DISCS_DIR, { cache: 'no-store' });
+    if (!res.ok) return [];
+    const ct = res.headers.get('content-type') || '';
+    if (!ct.includes('text/html')) return [];
+    const html = await res.text();
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    const files = [];
+    doc.querySelectorAll('a[href]').forEach(a => {
+      const href = a.getAttribute('href') || '';
+      const clean = decodeURIComponent(href.split('?')[0].split('#')[0]);
+      if (AUDIO_EXT_RE.test(clean)) files.push(clean.replace(/^.*\//, ''));
+    });
+    return [...new Set(files)].map((f, i) => normalizeDisc(f, i)).filter(Boolean);
+  } catch {
+    return [];
+  }
+}
+
+async function loadDiscs() {
+  const fromManifest = await fetchManifestDiscs();
+  if (fromManifest.length) return fromManifest;
+  return fetchDirectoryDiscs();
+}
+
+/* ---------------------------------------------------------
+   Utilities
+   --------------------------------------------------------- */
+const $ = (s, r = document) => r.querySelector(s);
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const T = ms => reduceMotion ? 1 : ms;
+const sleep = ms => new Promise(r => setTimeout(r, T(ms)));
+const EASE = { out:'cubic-bezier(.2,.9,.2,1)', inout:'cubic-bezier(.65,0,.25,1)' };
+const fmt = s => { s = Math.max(0, Math.floor(s || 0)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+const rc = r => ({ cx: r.left + r.width / 2, cy: r.top + r.height / 2, d: r.width });
+
+/** Animate an element (WAAPI) and commit the final keyframe to inline styles. */
+async function anim(el, frames, { duration = 600, easing = EASE.out, delay = 0 } = {}) {
+  const a = el.animate(frames, { duration: T(duration), easing, delay: T(delay), fill: 'both' });
+  try { await a.finished; } catch { return; }
+  const last = frames[frames.length - 1];
+  for (const k in last) if (k !== 'offset' && k !== 'easing') el.style[k] = last[k];
+  a.cancel();
+}
+function waitUntil(fn, timeout = 8000) {
+  return new Promise(res => {
+    const t0 = performance.now();
+    (function poll() {
+      if (fn() || performance.now() - t0 > timeout) return res();
+      setTimeout(poll, 50);
+    })();
+  });
+}
+
+/* ---------------------------------------------------------
+   Sleeves (Custom image or generated SVG)
+   --------------------------------------------------------- */
+function escapeAttr(str) {
+  return String(str).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
+function coverMarkup(a) {
+  if (a.cover) {
+    return `<img src="${escapeAttr(a.cover)}" alt="Sleeve ${escapeAttr(a.title)}">`;
+  }
+  const { bg, fg, ac } = a; let g = '';
+  switch (a.art) {
+    case 'rings':
+      for (let i = 0; i < 6; i++) { const r = 14 + i * 12.5;
+        g += `<circle cx="100" cy="88" r="${r}" fill="none" stroke="${i === 3 ? ac : fg}" stroke-width="${i === 3 ? 8 : 1.8}"/>`; }
+      g += `<circle cx="100" cy="88" r="5" fill="${ac}"/>`; break;
+    case 'sun':
+      g += `<circle cx="100" cy="84" r="54" fill="${ac}"/>`;
+      for (let i = 0; i < 8; i++) g += `<rect x="30" y="${88 + i * 7.5}" width="140" height="${1.2 + i * .9}" fill="${bg}"/>`;
+      g += `<rect x="20" y="146" width="160" height="2" fill="${fg}"/>`; break;
+    case 'grid':
+      for (let y = 0; y < 6; y++) for (let x = 0; x < 7; x++) { const hit = x === 4 && y === 3;
+        g += `<circle cx="${30 + x * 23.3}" cy="${26 + y * 25}" r="${hit ? 11 : 3.2}" fill="${hit ? ac : fg}"/>`; } break;
+    case 'tri':
+      for (let i = 0; i < 5; i++)
+        g += `<polygon points="100,${26 + i * 15} ${172 - i * 11},152 ${28 + i * 11},152" fill="${i === 4 ? ac : 'none'}" stroke="${fg}" stroke-width="2.2"/>`; break;
+    case 'waves':
+      for (let i = 0; i < 9; i++) { const y = 32 + i * 15;
+        g += `<path d="M10 ${y} q22.5 -13 45 0 t45 0 t45 0 t45 0" fill="none" stroke="${i === 4 ? ac : fg}" stroke-width="${i === 4 ? 5 : 1.8}"/>`; } break;
+    case 'bars':
+      for (let i = 0; i < 14; i++) { const h = 30 + ((i * 37) % 11) * 10;
+        g += `<rect x="${14 + i * 12.6}" y="${160 - h}" width="8" height="${h}" fill="${i === 6 ? ac : fg}"/>`; } break;
+    case 'checker':
+      for (let y = 0; y < 6; y++) for (let x = 0; x < 6; x++) if ((x + y) % 2 === 0)
+        g += `<rect x="${34 + x * 22}" y="${22 + y * 22}" width="22" height="22" fill="${fg}"/>`;
+      g += `<circle cx="100" cy="88" r="27" fill="${ac}"/>`; break;
+    case 'halftone':
+      for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++)
+        g += `<circle cx="${30 + x * 20}" cy="${24 + y * 17}" r="${(.8 + (x + y) / 14 * 6).toFixed(2)}" fill="${x + y === 13 ? ac : fg}"/>`; break;
+  }
+  const f = 'style="font-family:var(--font-%s)"';
+  return `<svg viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Sleeve ${escapeAttr(a.title)}">
+    <rect width="200" height="200" fill="${bg}"/>${g}
+    <text x="12" y="15" font-size="6.5" fill="${fg}" letter-spacing=".6" ${f.replace('%s','cafe')}>${escapeAttr(a.id.toUpperCase())}</text>
+    <text x="188" y="15" text-anchor="end" font-size="6.5" fill="${fg}" ${f.replace('%s','cafe')}>33⅓</text>
+    <text x="12" y="181" font-size="13" fill="${fg}" textLength="${Math.min(176, a.title.length * 11)}" lengthAdjust="spacingAndGlyphs" ${f.replace('%s','akira')}>${escapeAttr(a.title.toUpperCase())}</text>
+    <text x="12" y="194" font-size="7.5" fill="${ac}" ${f.replace('%s','summerdreamsans')}>${escapeAttr(a.artist)}</text>
+  </svg>`;
+}
+const vinylInner = () => `<div class="vinyl-disc"><div class="vinyl-label"><i></i><b></b></div></div><div class="vinyl-shine"></div>`;
+function paintVinyl(el, a) { el.style.setProperty('--label', a.label); el.style.setProperty('--ink', a.ink); }
+
+/* ---------------------------------------------------------
+   DOM
+   --------------------------------------------------------- */
+const shelfEl = $('#shelf'), deckEl = $('#deck'), turntable = $('#turntable');
+const arm = $('#arm'), armBase = $('#armBase'), armRest = $('#armRest');
+const platterWrap = $('#platterWrap'), recordSlot = $('#recordSlot'), platterRecord = $('#platterRecord');
+const nowSleeve = $('#nowSleeve');
+const lcdState = $('#lcdState'), lcdTitle = $('#lcdTitle');
+const seek = $('#seek'), vol = $('#vol'), tCur = $('#tCur'), tDur = $('#tDur');
+const btnPlay = $('#btnPlay'), btnStop = $('#btnStop'), btnEject = $('#btnEject');
+const overlay = $('#overlay'), backdrop = $('#backdrop'), hero = $('#hero'), heroFront = $('#heroFront'), heroVinyl = $('#heroVinyl');
+const heroUI = $('#heroUI'), heroHint = $('#heroHint'), heroCancel = $('#heroCancel');
+const toastEl = $('#toast');
+
+platterRecord.innerHTML = vinylInner();
+heroVinyl.innerHTML = vinylInner();
+
+let toastTimer;
+function toast(msg) {
+  toastEl.textContent = msg; toastEl.classList.add('show');
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => toastEl.classList.remove('show'), 3400);
+}
+
+/* ---------------------------------------------------------
+   Record Shelf
+   --------------------------------------------------------- */
+function renderShelf(discs) {
+  shelfEl.innerHTML = '';
+  if (!discs.length) {
+    shelfEl.innerHTML = '<p class="shelf-empty">No audio discs found in <code>assets/discs/</code>. Add audio files and list them in <code>assets/discs/list.json</code>.</p>';
+    return;
+  }
+  discs.forEach((a, i) => {
+    const slot = document.createElement('div');
+    slot.className = 'slot'; slot.style.setProperty('--i', i);
+    slot.innerHTML = `<button type="button" class="sleeve" aria-label="Select sleeve ${escapeAttr(a.title)} by ${escapeAttr(a.artist)}">${coverMarkup(a)}</button>
+                      <span class="sleeve-tag">${escapeAttr(a.title)} — ${escapeAttr(a.artist)}</span>`;
+    const btn = slot.firstElementChild;
+    btn.addEventListener('click', () => pick(a, slot, btn));
+    shelfEl.appendChild(slot);
+  });
+}
+
+/* ---------------------------------------------------------
+   Turntable: geometry, state, animation loop
+   --------------------------------------------------------- */
+const audio = new Audio();
+audio.preload = 'auto';
+audio.preservesPitch = false; audio.mozPreservesPitch = false; audio.webkitPreservesPitch = false;
+audio.volume = vol.value / 100;
+
+const REST = 100;           // resting tonearm angle (deg)
+const SPIN = 200;           // 33⅓ RPM = 200 deg/s
+let g = null;               // geometry
+let armAngle = REST, spin = 0, rot = 0;
+let busy = false, dragging = false;
+const deck = { mode: 'empty', album: null, slot: null, ready: false, error: false };
+
+function layoutDeck() {
+  const w = turntable.clientWidth, h = turntable.clientHeight;
+  if (!w) return;
+  const P = { x: w * .89, y: w * .13 }, C = { x: w * .35, y: h / 2 };
+  const recD = recordSlot.getBoundingClientRect().width;
+  const L = w * .5;
+  g = { P, C, L, d: Math.hypot(C.x - P.x, C.y - P.y), rOut: recD / 2 * .93, rIn: recD / 2 * .40 };
+  turntable.style.setProperty('--tw', w + 'px');
+  turntable.style.setProperty('--L', L + 'px');
+  arm.style.left = armBase.style.left = P.x + 'px';
+  arm.style.top = armBase.style.top = P.y + 'px';
+  const a = REST * Math.PI / 180;
+  armRest.style.left = (P.x + L * Math.cos(a)) + 'px';
+  armRest.style.top = (P.y + L * Math.sin(a)) + 'px';
+}
+function trackAngle(p) {
+  const r = g.rOut - (g.rOut - g.rIn) * clamp(p, 0, 1);
+  const a = (g.L * g.L - r * r + g.d * g.d) / (2 * g.d);
+  const base = Math.atan2(g.C.y - g.P.y, g.C.x - g.P.x);
+  return (base - Math.acos(clamp(a / g.L, -1, 1))) * 180 / Math.PI;
+}
+
+const LCD = { empty:'NO DISC', ready:'READY', dropping:'DROPPING ARM…', playing:'PLAYING', paused:'PAUSED', returning:'RETURNING ARM…' };
+function setBusy(v) { busy = v; ui(); }
+function setMode(m) { deck.mode = m; ui(); }
+function ui() {
+  const loaded = deck.mode !== 'empty';
+  const playing = deck.mode === 'playing' || deck.mode === 'dropping';
+  btnPlay.disabled = !loaded || !deck.ready || deck.error || deck.mode === 'returning' || busy;
+  btnPlay.classList.toggle('is-playing', playing);
+  btnPlay.setAttribute('aria-label', playing ? 'Pause' : 'Play');
+  btnStop.disabled = !['playing', 'paused', 'dropping'].includes(deck.mode) || busy;
+  btnEject.disabled = !loaded || busy || deck.mode === 'returning';
+  seek.disabled = !loaded || !deck.ready || deck.error;
+  if (deck.error) {
+    lcdState.textContent = 'LOAD ERROR';
+  } else {
+    lcdState.textContent = (loaded && !deck.ready) ? 'LOADING TRACK…' : LCD[deck.mode];
+  }
+  lcdTitle.textContent = deck.album ? `${deck.album.title} — ${deck.album.artist}` : 'Choose a sleeve from the record shelf';
+}
+
+let lastSec = -1;
+let lastT = performance.now();
+function frame(now) {
+  const dt = Math.min(.05, (now - lastT) / 1000); lastT = now;
+  if (g) {
+    const dur = audio.duration || 0;
+    const prog = dur ? audio.currentTime / dur : 0;
+    const mode = deck.mode;
+
+    // Tonearm target
+    let target = REST, k = 3.2;
+    if (mode === 'dropping') target = trackAngle(prog);
+    else if (mode === 'playing') { target = trackAngle(prog); k = 14; }
+    else if (mode === 'paused') { target = trackAngle(prog) - 4; k = 5; }
+    armAngle += (target - armAngle) * (1 - Math.exp(-k * dt));
+    const dist = Math.abs(armAngle - target);
+    arm.style.transform = `rotate(${armAngle}deg)`;
+    arm.classList.toggle('is-lifted', mode === 'paused' || (mode !== 'playing' && mode !== 'empty' && dist > 2.5));
+
+    // Platter rotation
+    const targetSpin = (mode === 'playing' || mode === 'dropping') ? SPIN : 0;
+    spin += (targetSpin - spin) * (1 - Math.exp(-(targetSpin > spin ? 1.8 : 1.3) * dt));
+    if (spin < .05) spin = 0;
+    rot = (rot + spin * dt) % 360;
+    platterWrap.style.setProperty('--rot', rot.toFixed(2) + 'deg');
+    turntable.classList.toggle('is-spinning', spin > 5);
+
+    // Mode transitions + vinyl-style pitch spin-down
+    if (mode === 'dropping' && dist < 1.2) {
+      deck.mode = 'playing';
+      audio.muted = false; audio.playbackRate = 1;
+      audio.play().catch(() => { toast('Playback was blocked by the browser — click Play.'); setMode('ready'); });
+      ui();
+    } else if (mode === 'playing') {
+      audio.playbackRate = clamp(spin / SPIN, .25, 1);
+      if (audio.paused && !audio.ended && deck.ready) audio.play().catch(() => {});
+    } else if (mode === 'paused' || mode === 'returning') {
+      if (!audio.paused) { audio.playbackRate = clamp(spin / SPIN, .25, 1); if (spin < SPIN * .31) audio.pause(); }
+      if (mode === 'returning' && dist < .5 && spin < 4) {
+        audio.pause(); try { audio.currentTime = 0; } catch {}
+        setMode('ready');
+      }
+    }
+
+    // Progress bar
+    if (!dragging && dur) {
+      seek.value = prog * 1000;
+      seek.style.setProperty('--p', (prog * 100).toFixed(2) + '%');
+    }
+    const sec = Math.floor(audio.currentTime || 0);
+    if (sec !== lastSec) { lastSec = sec; tCur.textContent = fmt(sec); }
+  }
+  requestAnimationFrame(frame);
+}
+
+/* ---------------------------------------------------------
+   Controls
+   --------------------------------------------------------- */
+function unlockAudio() {          // unlock audio playback on Safari/iOS
+  const t = audio.currentTime; audio.muted = true;
+  const p = audio.play();
+  if (p && p.then) p.then(() => { audio.pause(); audio.currentTime = t; audio.muted = false; }).catch(() => { audio.muted = false; });
+}
+function togglePlay() {
+  if (btnPlay.disabled) return;
+  switch (deck.mode) {
+    case 'ready': unlockAudio(); setMode('dropping'); break;
+    case 'dropping': setMode('returning'); break;
+    case 'playing': setMode('paused'); break;
+    case 'paused': setMode('playing'); break;
+  }
+}
+function stop() { if (!btnStop.disabled) setMode('returning'); }
+
+btnPlay.addEventListener('click', togglePlay);
+btnStop.addEventListener('click', stop);
+btnEject.addEventListener('click', eject);
+vol.addEventListener('input', () => { audio.volume = vol.value / 100; vol.style.setProperty('--p', vol.value + '%'); });
+vol.style.setProperty('--p', vol.value + '%');
+
+seek.addEventListener('pointerdown', () => { dragging = true; });
+addEventListener('pointerup', () => { dragging = false; });
+seek.addEventListener('input', () => {
+  if (!audio.duration) return;
+  audio.currentTime = seek.value / 1000 * audio.duration;
+  seek.style.setProperty('--p', (seek.value / 10) + '%');
+  tCur.textContent = fmt(audio.currentTime);
+});
+audio.addEventListener('loadedmetadata', () => {
+  if (!deck.album) return;
+  deck.ready = true; deck.error = false; tDur.textContent = fmt(audio.duration); ui();
+});
+audio.addEventListener('error', () => {
+  if (!deck.album) return;
+  deck.ready = false; deck.error = true;
+  toast('Unable to load audio file from assets/discs.');
+  ui();
+});
+audio.addEventListener('ended', () => {
+  if (deck.mode === 'playing' || deck.mode === 'paused') setMode('returning');
+});
+
+addEventListener('keydown', e => {
+  if (e.key === 'Escape' && overlay.classList.contains('is-active')) { cancelPick(); return; }
+  if (overlay.classList.contains('is-active')) return;
+  const tag = document.activeElement && document.activeElement.tagName;
+  if (e.code === 'Space' && !['BUTTON', 'INPUT', 'A', 'TEXTAREA'].includes(tag)) { e.preventDefault(); togglePlay(); }
+  if (['ArrowLeft', 'ArrowRight'].includes(e.key) && tag !== 'INPUT' && deck.ready) {
+    audio.currentTime = clamp(audio.currentTime + (e.key === 'ArrowRight' ? 5 : -5), 0, audio.duration || 0);
+  }
+});
+
+/* ---------------------------------------------------------
+   Animated sequences: sleeve <-> disc <-> turntable
+   --------------------------------------------------------- */
+const VB = 300;
+const vTf = (cx, cy, d) => `translate(${cx - VB / 2}px,${cy - VB / 2}px) scale(${d / VB})`;
+const flyTf = (src, H) => {
+  const h = rc(H);
+  return `translate(${src.cx - h.cx}px,${src.cy - h.cy}px) scale(${src.d / h.d})`;
+};
+const heroVinylOut = H => ({ cx: H.left + H.width / 2, cy: H.top + H.height / 2 - .62 * H.width * .92, d: H.width * .92 });
+const arcFrames = (a, b, lift = 110) => {
+  const mid = { cx: (a.cx + b.cx) / 2, cy: Math.min(a.cy, b.cy) - lift, d: Math.max(a.d, b.d) * 1.08 };
+  return [{ transform: vTf(a.cx, a.cy, a.d) }, { transform: vTf(mid.cx, mid.cy, mid.d) }, { transform: vTf(b.cx, b.cy, b.d) }];
+};
+const heroDisc = () => heroVinyl.querySelector('.vinyl-disc');
+
+function vinylToGlobal(p) {
+  heroVinyl.classList.add('is-global'); heroVinyl.classList.remove('is-ready');
+  heroVinyl.hidden = false; heroVinyl.style.transform = vTf(p.cx, p.cy, p.d);
+  overlay.appendChild(heroVinyl);
+}
+function vinylToHero() {
+  heroVinyl.classList.remove('is-global', 'is-ready');
+  heroVinyl.setAttribute('tabindex', '-1');
+  hero.insertBefore(heroVinyl, heroFront);
+}
+function buildHero(a) {
+  vinylToHero();
+  heroVinyl.hidden = false; heroVinyl.style.transform = ''; heroDisc().style.transform = '';
+  heroFront.innerHTML = coverMarkup(a); heroFront.style.transform = '';
+  paintVinyl(heroVinyl, a);
+  $('#heroEyebrow').textContent = `${a.id.toUpperCase()} · SIDE A · 33⅓ RPM`;
+  $('#heroTitle').textContent = a.title.toUpperCase();
+  $('#heroArtist').textContent = a.artist;
+  $('#heroTrack').textContent = `A1 — ${a.title}`;
+  hero.setAttribute('aria-label', `Open sleeve ${a.title}`);
+}
+function showUI(text, cancel = true) {
+  heroHint.textContent = text;
+  heroCancel.hidden = !cancel;
+  heroUI.classList.add('is-visible');
+}
+const hideUI = () => heroUI.classList.remove('is-visible');
+function openOverlay() { overlay.classList.add('is-active'); overlay.setAttribute('aria-hidden', 'false'); }
+function closeOverlay() {
+  overlay.classList.remove('is-active'); overlay.setAttribute('aria-hidden', 'true');
+  hero.style.transform = ''; backdrop.style.opacity = ''; hideUI();
+}
+overlay.addEventListener('wheel', e => e.preventDefault(), { passive: false });
+
+function smoothScrollTo(y) {
+  return new Promise(res => {
+    const max = document.documentElement.scrollHeight - innerHeight;
+    y = clamp(y, 0, max);
+    const s = scrollY;
+    if (Math.abs(y - s) < 2) return res();
+    const t0 = performance.now(), dur = T(650);
+    (function step(now) {
+      const k = Math.min(1, (now - t0) / dur), e = 1 - Math.pow(1 - k, 3);
+      scrollTo({ top: s + (y - s) * e, behavior: 'instant' });
+      k < 1 ? requestAnimationFrame(step) : res();
+    })(t0);
+  });
+}
+async function ensureVisible(el) {
+  const r = el.getBoundingClientRect(), top = $('.topbar').offsetHeight;
+  if (r.top >= top + 8 && r.bottom <= innerHeight - 8) return;
+  await smoothScrollTo(scrollY + r.top + r.height / 2 - (innerHeight + top) / 2);
+}
+
+let sel = null;      // { album, slot }
+let stage = null;    // 'closed' | 'opened' | null
+
+/* 1 — pick a sleeve: it leaves the shelf and moves to center */
+async function pick(album, slot, btn) {
+  if (busy) return;
+  if (deck.mode !== 'empty') {
+    toast('A disc is already on the turntable — eject it first with ⏏.');
+    btnEject.classList.remove('nudge'); void btnEject.offsetWidth; btnEject.classList.add('nudge');
+    return;
+  }
+  setBusy(true);
+  sel = { album, slot };
+  buildHero(album);
+  const from = rc(btn.getBoundingClientRect());
+  openOverlay();
+  hero.style.transform = 'none';
+  const H = hero.getBoundingClientRect();
+  hero.style.transform = flyTf(from, H);
+  slot.classList.add('is-out');
+  anim(backdrop, [{ opacity: 0 }, { opacity: 1 }], { duration: 500, easing: 'ease' });
+  await anim(hero, [{ transform: flyTf(from, H) }, { transform: 'none' }], { duration: 750 });
+  stage = 'closed';
+  hero.classList.add('is-clickable'); hero.tabIndex = 0; hero.focus({ preventScroll: true });
+  showUI('Click the sleeve to open it.');
+  setBusy(false);
+}
+
+/* 2 — open: the disc slides out of the sleeve */
+async function openSleeve() {
+  if (busy || stage !== 'closed') return;
+  setBusy(true); stage = 'opening';
+  hero.classList.remove('is-clickable'); hero.tabIndex = -1;
+  hideUI();
+  anim(heroFront, [{ transform: 'translateY(0)' }, { transform: 'translateY(5%)' }, { transform: 'translateY(0)' }], { duration: 750, easing: 'ease-in-out' });
+  await anim(heroVinyl, [
+    { transform: 'translateY(0%)' }, { transform: 'translateY(-67%)' }, { transform: 'translateY(-62%)' }
+  ], { duration: 950, easing: 'ease-out' });
+  heroVinyl.classList.add('is-ready'); heroVinyl.setAttribute('tabindex', '0'); heroVinyl.focus({ preventScroll: true });
+  stage = 'opened';
+  showUI('Click the disc to take it.');
+  setBusy(false);
+}
+
+/* 3 — take disc: it flies to the turntable, the sleeve rests beside it */
+async function takeDisc() {
+  if (busy || stage !== 'opened') return;
+  setBusy(true); stage = 'taking';
+  hideUI();
+  const H = hero.getBoundingClientRect();
+  vinylToGlobal(heroVinylOut(H));
+  await ensureVisible(deckEl);
+
+  const target = rc(recordSlot.getBoundingClientRect());
+  const stand = rc(nowSleeve.getBoundingClientRect());
+  const start = heroVinylOut(H);
+  const endRot = 720 + rot;
+  const disc = heroDisc();
+
+  const flyDisc = Promise.all([
+    anim(heroVinyl, arcFrames(start, target, 120), { duration: 1200, easing: EASE.inout }),
+    anim(disc, [{ transform: 'rotate(0deg)' }, { transform: `rotate(${endRot}deg)` }], { duration: 1200, easing: EASE.inout }),
+  ]);
+  const flySleeve = (async () => {
+    await sleep(260);
+    anim(backdrop, [{ opacity: 1 }, { opacity: 0 }], { duration: 700, easing: 'ease' });
+    await anim(hero, [{ transform: 'none' }, { transform: flyTf(stand, H) }], { duration: 850, easing: EASE.inout });
+  })();
+  await Promise.all([flyDisc, flySleeve]);
+
+  const a = sel.album;
+  const url = a.src;
+  if (!url) { toast('Unable to play this disc in this browser.'); }
+
+  // Landing: the platter disc takes over
+  paintVinyl(platterRecord, a);
+  platterRecord.hidden = false;
+  disc.style.transform = '';
+  heroVinyl.hidden = true;
+  nowSleeve.querySelector('svg, img')?.remove();
+  nowSleeve.insertAdjacentHTML('afterbegin', coverMarkup(a));
+  nowSleeve.classList.add('has-sleeve');
+  closeOverlay(); vinylToHero(); heroVinyl.style.transform = '';
+  anim(platterRecord, [{ transform: 'scale(1.035)' }, { transform: 'scale(1)' }], { duration: 450 }).then(() => { platterRecord.style.transform = ''; });
+
+  deck.album = a; deck.slot = sel.slot; deck.ready = false; deck.error = false; stage = null;
+  tDur.textContent = '0:00'; tCur.textContent = '0:00'; seek.value = 0; seek.style.setProperty('--p', '0%');
+  audio.playbackRate = 1;
+  if (url) { audio.src = url; audio.load(); }
+  setMode('ready'); setBusy(false);
+}
+
+/* Cancel: return the sleeve to the shelf */
+async function cancelPick() {
+  if (busy || !(stage === 'closed' || stage === 'opened')) return;
+  setBusy(true);
+  const was = stage; stage = 'leaving';
+  hideUI(); hero.classList.remove('is-clickable'); heroVinyl.classList.remove('is-ready');
+  if (was === 'opened') await anim(heroVinyl, [{ transform: 'translateY(-62%)' }, { transform: 'translateY(0%)' }], { duration: 750, easing: EASE.inout });
+  const H = hero.getBoundingClientRect();
+  const to = rc(sel.slot.getBoundingClientRect());
+  anim(backdrop, [{ opacity: 1 }, { opacity: 0 }], { duration: 600, easing: 'ease' });
+  await anim(hero, [{ transform: 'none' }, { transform: flyTf(to, H) }], { duration: 800, easing: EASE.inout });
+  sel.slot.classList.remove('is-out');
+  closeOverlay(); stage = null; sel = null;
+  setBusy(false);
+}
+
+/* 4 — eject disc: reverse path back to the shelf */
+async function eject() {
+  if (busy || deck.mode === 'empty' || deck.mode === 'returning') return;
+  setBusy(true);
+  if (deck.mode !== 'ready') setMode('returning');
+  await waitUntil(() => deck.mode === 'ready');
+  const a = deck.album, slot = deck.slot;
+
+  buildHero(a);
+  heroVinyl.hidden = true;
+  openOverlay();
+  hero.style.transform = 'none';
+  const H = hero.getBoundingClientRect();
+  const stand = rc(nowSleeve.getBoundingClientRect());
+  hero.style.transform = flyTf(stand, H);
+  nowSleeve.classList.remove('has-sleeve');
+
+  // Disc leaves the turntable
+  const from = rc(recordSlot.getBoundingClientRect());
+  const disc = heroDisc();
+  const endRot = Math.ceil(rot / 360) * 360 + 360;
+  disc.style.transform = `rotate(${rot}deg)`;
+  vinylToGlobal(from);
+  platterRecord.hidden = true;
+
+  const out = heroVinylOut(H);
+  const pBack = anim(backdrop, [{ opacity: 0 }, { opacity: 1 }], { duration: 500, easing: 'ease' });
+  const pHero = anim(hero, [{ transform: flyTf(stand, H) }, { transform: 'none' }], { duration: 850 });
+  const pDisc = (async () => {
+    await sleep(300);
+    await Promise.all([
+      anim(heroVinyl, arcFrames(from, out, 140), { duration: 1100, easing: EASE.inout }),
+      anim(disc, [{ transform: `rotate(${rot}deg)` }, { transform: `rotate(${endRot}deg)` }], { duration: 1100, easing: EASE.inout }),
+    ]);
+  })();
+  await Promise.all([pBack, pHero, pDisc]);
+
+  // Disc slides back into the sleeve
+  disc.style.transform = '';
+  vinylToHero(); heroVinyl.style.transform = 'translateY(-62%)';
+  await anim(heroVinyl, [{ transform: 'translateY(-62%)' }, { transform: 'translateY(0%)' }], { duration: 850, easing: EASE.inout });
+  await anim(heroFront, [{ transform: 'translateY(0)' }, { transform: 'translateY(3%)' }, { transform: 'translateY(0)' }], { duration: 450, easing: 'ease-in-out' });
+
+  // Sleeve returns to the shelf
+  await ensureVisible(slot);
+  const to = rc(slot.getBoundingClientRect());
+  const p1 = anim(backdrop, [{ opacity: 1 }, { opacity: 0 }], { duration: 650, easing: 'ease' });
+  const p2 = anim(hero, [{ transform: 'none' }, { transform: flyTf(to, H) }], { duration: 850, easing: EASE.inout });
+  await Promise.all([p1, p2]);
+  slot.classList.remove('is-out');
+  closeOverlay();
+  heroVinyl.style.transform = '';
+
+  audio.removeAttribute('src'); audio.load();
+  deck.album = null; deck.slot = null; deck.ready = false; deck.error = false; sel = null;
+  tCur.textContent = '0:00'; tDur.textContent = '0:00'; seek.value = 0; seek.style.setProperty('--p', '0%');
+  setMode('empty'); setBusy(false);
+}
+
+/* Overlay interactions */
+hero.addEventListener('click', openSleeve);
+hero.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openSleeve(); } });
+heroVinyl.addEventListener('click', takeDisc);
+heroCancel.addEventListener('click', cancelPick);
+backdrop.addEventListener('click', cancelPick);
+
+/* ---------------------------------------------------------
+   Startup
+   --------------------------------------------------------- */
+new ResizeObserver(layoutDeck).observe(turntable);
+addEventListener('resize', layoutDeck);
+layoutDeck(); ui();
+loadDiscs().then(renderShelf);
+requestAnimationFrame(frame);
+
+})();
