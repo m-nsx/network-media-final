@@ -254,6 +254,7 @@ const btnPlay = $('#btnPlay'), btnStop = $('#btnStop'), btnEject = $('#btnEject'
 const overlay = $('#overlay'), backdrop = $('#backdrop'), hero = $('#hero'), heroFront = $('#heroFront'), heroVinyl = $('#heroVinyl');
 const heroUI = $('#heroUI'), heroHint = $('#heroHint'), heroCancel = $('#heroCancel');
 const toastEl = $('#toast');
+const btnPreview = $('#btnPreview'), previewState = $('#previewState');
 
 platterRecord.innerHTML = vinylInner();
 heroVinyl.innerHTML = vinylInner();
@@ -280,6 +281,10 @@ function renderShelf(discs) {
                       <span class="sleeve-tag">${escapeAttr(a.title)}</span>`;
     const btn = slot.firstElementChild;
     btn.addEventListener('click', () => pick(a, slot, btn));
+    btn.addEventListener('mouseenter', () => { hoveredAlbum = a; syncPreview(); });
+    btn.addEventListener('mouseleave', () => { if (hoveredAlbum === a) { hoveredAlbum = null; syncPreview(); } });
+    btn.addEventListener('focus', () => { hoveredAlbum = a; syncPreview(); });
+    btn.addEventListener('blur', () => { if (hoveredAlbum === a) { hoveredAlbum = null; syncPreview(); } });
     shelfEl.appendChild(slot);
   });
 }
@@ -312,6 +317,7 @@ const MIN_RATE = CFG.playback.minPlaybackRate;
 let g = null;
 let armAngle = REST, spin = 0, rot = 0;
 let busy = false, dragging = false;
+let ejectInProgress = false;
 let playStartAt = 0;
 let audioStartTimer = null;
 const deck = { mode: 'empty', album: null, slot: null, ready: false, error: false };
@@ -355,11 +361,20 @@ function setMode(m) {
 function ui() {
   const loaded = deck.mode !== 'empty';
   const playing = deck.mode === 'playing' || deck.mode === 'dropping';
+  const previewBlocked = isPreviewBlocked();
   btnPlay.disabled = !loaded || !deck.ready || deck.error || deck.mode === 'returning' || busy;
   btnPlay.classList.toggle('is-playing', playing);
   btnPlay.setAttribute('aria-label', playing ? 'Pause' : 'Play');
   btnStop.disabled = !['playing', 'paused', 'dropping'].includes(deck.mode) || busy;
   btnEject.disabled = !loaded || busy || deck.mode === 'returning';
+  if (btnPreview) {
+    btnPreview.disabled = previewBlocked;
+    if (previewBlocked && previewEnabled) {
+      previewEnabled = false;
+      updatePreviewButton();
+      stopPreview();
+    }
+  }
   seek.disabled = !loaded || !deck.ready || deck.error;
   if (deck.error) {
     lcdState.textContent = 'LOAD ERROR';
@@ -412,17 +427,21 @@ function frame(now) {
 
     // Mode transitions + vinyl-style pitch spin-up/down
     if (mode === 'dropping' && dist < 1.2) {
-      deck.mode = 'playing';
-      const startDelay = Math.max(0, CFG.playback.audioStartDelayMs || 0);
-      if (startDelay > 0) {
-        clearAudioStartTimer();
-        audioStartTimer = setTimeout(() => {
-          if (deck.mode === 'playing') beginAudioPlayback();
-        }, startDelay);
-      } else {
-        beginAudioPlayback();
+      if (deck.error) {
+        setMode('ready');
+      } else if (deck.ready) {
+        deck.mode = 'playing';
+        const startDelay = Math.max(0, CFG.playback.audioStartDelayMs || 0);
+        if (startDelay > 0) {
+          clearAudioStartTimer();
+          audioStartTimer = setTimeout(() => {
+            if (deck.mode === 'playing') beginAudioPlayback();
+          }, startDelay);
+        } else {
+          beginAudioPlayback();
+        }
+        ui();
       }
-      ui();
     } else if (mode === 'playing') {
       const tempoDelay = Math.max(0, CFG.playback.realTempoDelayMs || 0);
       if (tempoDelay > 0 && playStartAt > 0) {
@@ -462,7 +481,13 @@ function unlockAudio() {          // unlock audio playback on Safari/iOS
   if (fx) fx.ensureContext();
   const t = audio.currentTime; audio.muted = true;
   const p = audio.play();
-  if (p && p.then) p.then(() => { audio.pause(); audio.currentTime = t; audio.muted = false; }).catch(() => { audio.muted = false; });
+  if (p && p.then) p.then(() => {
+    if (deck.mode === 'playing') {
+      audio.muted = false;
+      return;
+    }
+    audio.pause(); audio.currentTime = t; audio.muted = false;
+  }).catch(() => { audio.muted = false; });
 }
 function togglePlay() {
   if (btnPlay.disabled) return;
@@ -481,7 +506,11 @@ function stop() { if (!btnStop.disabled) setMode('returning'); }
 btnPlay.addEventListener('click', togglePlay);
 btnStop.addEventListener('click', stop);
 btnEject.addEventListener('click', eject);
-vol.addEventListener('input', () => { audio.volume = vol.value / 100; vol.style.setProperty('--p', vol.value + '%'); });
+vol.addEventListener('input', () => {
+  audio.volume = vol.value / 100;
+  previewAudio.volume = vol.value / 100;
+  vol.style.setProperty('--p', vol.value + '%');
+});
 vol.style.setProperty('--p', vol.value + '%');
 
 seek.addEventListener('pointerdown', () => { dragging = true; });
@@ -587,6 +616,171 @@ async function ensureVisible(el) {
 let sel = null;      // { album, slot }
 let stage = null;    // 'closed' | 'opened' | null
 
+function isPreviewBlocked() {
+  return deck.mode === 'playing' || ejectInProgress || stage === 'taking' || deck.album !== null;
+}
+
+/* ---------------------------------------------------------
+   Hover / Sleeve Preview (Underwater muffled filter)
+   --------------------------------------------------------- */
+const previewAudio = new Audio();
+previewAudio.preload = 'none';
+previewAudio.loop = true;
+previewAudio.volume = vol.value / 100;
+
+let previewEnabled = false;
+let hoveredAlbum = null;
+let previewTargetSrc = '';
+let previewStopTimer = null;
+let previewCtx = null;
+let previewGain = null;
+let previewGraphFailed = false;
+const PREVIEW_FADE_SECONDS = 0.25;
+const PREVIEW_FADE_MS = PREVIEW_FADE_SECONDS * 1000;
+
+function updatePreviewButton() {
+  if (!btnPreview) return;
+  btnPreview.classList.toggle('is-on', previewEnabled);
+  btnPreview.setAttribute('aria-pressed', String(previewEnabled));
+  if (previewState) previewState.textContent = previewEnabled ? 'ON' : 'OFF';
+}
+
+function ensurePreviewAudioGraph() {
+  if (previewGraphFailed) return null;
+  if (!previewCtx) {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) {
+      previewGraphFailed = true;
+      console.error('Hover preview requires Web Audio support to apply its audio filter.');
+      return null;
+    }
+    try {
+      previewCtx = new AudioCtx();
+      const src = previewCtx.createMediaElementSource(previewAudio);
+      const lp1 = previewCtx.createBiquadFilter();
+      lp1.type = 'lowpass';
+      lp1.frequency.value = 580;
+      lp1.Q.value = 1.4;
+
+      const lp2 = previewCtx.createBiquadFilter();
+      lp2.type = 'lowpass';
+      lp2.frequency.value = 850;
+      lp2.Q.value = 0.707;
+
+      previewGain = previewCtx.createGain();
+      previewGain.gain.value = 0;
+
+      src.connect(lp1);
+      lp1.connect(lp2);
+      lp2.connect(previewGain);
+      previewGain.connect(previewCtx.destination);
+    } catch (error) {
+      previewCtx = null;
+      previewGain = null;
+      previewGraphFailed = true;
+      console.error('Unable to create the filtered hover preview audio graph.', error);
+      return null;
+    }
+  }
+  if (previewCtx.state === 'suspended') {
+    previewCtx.resume().catch(() => {});
+  }
+  return previewCtx;
+}
+
+function stopPreview() {
+  previewTargetSrc = '';
+  clearTimeout(previewStopTimer);
+  if (previewCtx && previewGain) {
+    rampPreviewGain(0);
+    previewStopTimer = setTimeout(() => {
+      if (!previewTargetSrc) previewAudio.pause();
+    }, PREVIEW_FADE_MS);
+  } else {
+    previewAudio.pause();
+  }
+}
+
+function rampPreviewGain(value) {
+  const param = previewGain.gain;
+  const now = previewCtx.currentTime;
+  if (typeof param.cancelAndHoldAtTime === 'function') {
+    param.cancelAndHoldAtTime(now);
+  } else {
+    param.cancelScheduledValues(now);
+    param.setValueAtTime(param.value, now);
+  }
+  param.linearRampToValueAtTime(value, now + PREVIEW_FADE_SECONDS);
+}
+
+function syncPreview() {
+  if (isPreviewBlocked()) {
+    if (previewEnabled) {
+      previewEnabled = false;
+      updatePreviewButton();
+    }
+    stopPreview();
+    return;
+  }
+  if (!previewEnabled) {
+    stopPreview();
+    return;
+  }
+  let target = null;
+  if (sel && stage !== 'taking' && stage !== 'leaving') {
+    target = sel.album;
+  } else if (!sel && hoveredAlbum) {
+    target = hoveredAlbum;
+  }
+  if (!target || !target.src) {
+    stopPreview();
+    return;
+  }
+
+  clearTimeout(previewStopTimer);
+  const resolved = new URL(target.src, location.href).href;
+  const graph = ensurePreviewAudioGraph();
+  if (!graph || !previewGain) {
+    stopPreview();
+    return;
+  }
+  if (previewTargetSrc !== resolved) {
+    previewTargetSrc = resolved;
+    if (previewAudio.src !== resolved) {
+      previewAudio.src = target.src;
+      previewAudio.currentTime = 0;
+    }
+    previewAudio.play().catch(error => {
+      console.error('Hover preview playback failed.', error);
+    });
+  } else if (previewAudio.paused) {
+    previewAudio.play().catch(error => {
+      console.error('Hover preview playback failed.', error);
+    });
+  }
+
+  const applyRamp = () => {
+    if (previewTargetSrc === resolved && previewEnabled) {
+      rampPreviewGain(0.65);
+    }
+  };
+  if (graph.state === 'suspended') {
+    graph.resume().then(applyRamp).catch(() => {});
+  } else {
+    applyRamp();
+  }
+}
+
+if (btnPreview) {
+  btnPreview.addEventListener('click', () => {
+    if (isPreviewBlocked()) return;
+    previewEnabled = !previewEnabled;
+    updatePreviewButton();
+    if (previewEnabled) ensurePreviewAudioGraph();
+    syncPreview();
+  });
+}
+
 /* 1 — pick a sleeve: it leaves the shelf and moves to center */
 async function pick(album, slot, btn) {
   if (busy) return;
@@ -596,8 +790,10 @@ async function pick(album, slot, btn) {
     btnEject.classList.remove('nudge'); void btnEject.offsetWidth; btnEject.classList.add('nudge');
     return;
   }
+  window.playFocusSound();
   setBusy(true);
   sel = { album, slot };
+  syncPreview();
   buildHero(album);
   const from = rc(btn.getBoundingClientRect());
   openOverlay();
@@ -616,6 +812,7 @@ async function pick(album, slot, btn) {
 /* 2 — open: the disc slides out of the sleeve */
 async function openSleeve() {
   if (busy || stage !== 'closed') return;
+  window.playFocusSound();
   setBusy(true); stage = 'opening';
   hero.classList.remove('is-clickable'); hero.tabIndex = -1;
   anim(heroFront, [{ transform: 'translateY(0)' }, { transform: 'translateY(5%)' }, { transform: 'translateY(0)' }], { duration: CFG.animations.openSleeveFrontMs, easing: 'ease-in-out' });
@@ -631,7 +828,18 @@ async function openSleeve() {
 /* 3 — take disc: pull completely out between sleeve layers, then fly to turntable */
 async function takeDisc() {
   if (busy || stage !== 'opened') return;
-  setBusy(true); stage = 'taking';
+  window.playFocusSound(1.25);
+  stage = 'taking'; setBusy(true);
+  syncPreview();
+  const a = sel.album;
+  const url = a.src;
+  if (!url) {
+    toast('Unable to play this disc in this browser.');
+  } else {
+    audio.src = url;
+    audio.load();
+    unlockAudio();
+  }
   hideUI();
   heroVinyl.classList.remove('is-ready');
   await anim(heroVinyl, [{ transform: 'translateY(-62%)' }, { transform: 'translateY(-110%)' }], { duration: Math.round(CFG.animations.openSleeveVinylMs * 0.38), easing: 'ease-in' });
@@ -656,10 +864,6 @@ async function takeDisc() {
   })();
   await Promise.all([flyDisc, flySleeve]);
 
-  const a = sel.album;
-  const url = a.src;
-  if (!url) { toast('Unable to play this disc in this browser.'); }
-
   // Landing: the platter disc takes over
   paintVinyl(platterRecord, a);
   platterRecord.hidden = false;
@@ -671,18 +875,23 @@ async function takeDisc() {
   closeOverlay(); vinylToHero(); heroVinyl.style.transform = '';
   anim(platterRecord, [{ transform: 'scale(1.035)' }, { transform: 'scale(1)' }], { duration: CFG.animations.platterLandMs }).then(() => { platterRecord.style.transform = ''; });
 
-  deck.album = a; deck.slot = sel.slot; deck.ready = false; deck.error = false; stage = null;
-  tDur.textContent = '0:00'; tCur.textContent = '0:00'; seek.value = 0; seek.style.setProperty('--p', '0%');
+  deck.album = a; deck.slot = sel.slot;
+  deck.ready = audio.readyState >= 1 && !audio.error;
+  deck.error = Boolean(audio.error);
+  stage = null;
+  tDur.textContent = deck.ready ? fmt(audio.duration) : '0:00'; tCur.textContent = '0:00'; seek.value = 0; seek.style.setProperty('--p', '0%');
   audio.playbackRate = 1;
-  if (url) { audio.src = url; audio.load(); }
-  setMode('ready'); setBusy(false);
+  if (deck.error) toast('Unable to load audio file from assets/discs.');
+  setMode(url && !deck.error ? 'dropping' : 'ready'); setBusy(false);
 }
 
 /* Cancel: return the sleeve to the shelf */
 async function cancelPick() {
   if (busy || !(stage === 'closed' || stage === 'opened')) return;
+  window.playFocusSound(0.8);
   setBusy(true);
   const was = stage; stage = 'leaving';
+  syncPreview();
   hideUI(); hero.classList.remove('is-clickable'); heroVinyl.classList.remove('is-ready');
   if (was === 'opened') await anim(heroVinyl, [{ transform: 'translateY(-62%)' }, { transform: 'translateY(0%)' }], { duration: CFG.animations.cancelVinylReturnMs, easing: EASE.inout });
   const H = hero.getBoundingClientRect();
@@ -697,6 +906,8 @@ async function cancelPick() {
 /* 4 — eject disc: reverse path back to the shelf */
 async function eject() {
   if (busy || deck.mode === 'empty' || deck.mode === 'returning') return;
+  window.playFocusSound(0.8);
+  ejectInProgress = true;
   setBusy(true);
   if (deck.mode !== 'ready') setMode('returning');
   await waitUntil(() => deck.mode === 'ready');
@@ -750,6 +961,7 @@ async function eject() {
   audio.removeAttribute('src'); audio.load();
   deck.album = null; deck.slot = null; deck.ready = false; deck.error = false; sel = null;
   tCur.textContent = '0:00'; tDur.textContent = '0:00'; seek.value = 0; seek.style.setProperty('--p', '0%');
+  ejectInProgress = false;
   setMode('empty'); setBusy(false);
 }
 
