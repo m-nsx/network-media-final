@@ -14,16 +14,16 @@ window.PLAYER_CONFIG = {
         seekStepSeconds: 5,         // ArrowLeft / ArrowRight seek step
         restingArmAngle: 100,       // Tonearm resting angle (deg)
         spinSpeedDegPerSec: 200,    // 33⅓ RPM = 200 deg/s
-        minPlaybackRate: 1,      // Lowest pitch/rate during spin-up/down
+        minPlaybackRate: 0.25,      // Lowest pitch/rate during spin-up/down
         audioStartDelayMs: 0,       // Delay (ms) after needle drops before audio starts
         realTempoDelayMs: 0,        // Delay (ms) to reach 1.0x real tempo (0 = follows platter spin)
-        platterAccel: 1,          // Platter spin-up smoothing factor
-        platterDecel: 1,          // Platter spin-down smoothing factor
+        platterAccel: 1.8,          // Platter spin-up smoothing factor
+        platterDecel: 1.3,          // Platter spin-down smoothing factor
         armSpeed: {
-            dropping: 2,
+            dropping: 3.2,
             playing: 14,
-            paused: 2,
-            returning: 2
+            paused: 5,
+            returning: 3.2
         }
     },
 
@@ -46,7 +46,7 @@ window.PLAYER_CONFIG = {
         ejectVinylInMs: 850,
         ejectFrontBounceMs: 450,
         ejectShelfReturnMs: 850,
-        roomTurnMs: 700,
+        roomTurnMs: 500,
         scrollDurationMs: 650,
         toastDurationMs: 3400
     },
