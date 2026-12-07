@@ -3,21 +3,21 @@
     "id": "disc-001",
     "title": "Forsaken",
     "artist": "MNSX",
-    "file": "forsaken_demo.mp3",
-    "art": "rings"
+    "file": "forsaken.mp3",
+    "art": "../images/exp_cover.png"
   },
   {
     "id": "disc-002",
     "title": "Memory Leak",
     "artist": "MNSX",
-    "file": "memory_leak_demo.mp3",
-    "art": "waves"
+    "file": "memory_leak.mp3",
+    "art": "../images/exp_cover.png"
   },
   {
     "id": "disc-003",
-    "title": "Textures",
+    "title": "Microtonal Exercise",
     "artist": "MNSX",
-    "file": "textures_demo.mp3",
-    "art": "bars"
+    "file": "microtonal_exercise.mp3",
+    "art": "../images/exp_cover.png"
   }
 ]
