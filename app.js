@@ -268,7 +268,7 @@ function renderShelf(discs) {
     const slot = document.createElement('div');
     slot.className = 'slot'; slot.style.setProperty('--i', i);
     slot.innerHTML = `<button type="button" class="sleeve" aria-label="Select sleeve ${escapeAttr(a.title)} by ${escapeAttr(a.artist)}">${coverMarkup(a)}</button>
-                      <span class="sleeve-tag">${escapeAttr(a.title)} — ${escapeAttr(a.artist)}</span>`;
+                      <span class="sleeve-tag">${escapeAttr(a.title)}</span>`;
     const btn = slot.firstElementChild;
     btn.addEventListener('click', () => pick(a, slot, btn));
     shelfEl.appendChild(slot);
@@ -293,6 +293,7 @@ ambientAudio.preload = 'auto';
 ambientAudio.volume = 0;
 let ambientAllowed = true;
 let ambientFadeFrame = 0;
+let ambientStartPending = false;
 
 function fadeAmbientTo(target, duration, pauseAtEnd = false) {
   cancelAnimationFrame(ambientFadeFrame);
@@ -314,27 +315,39 @@ function fadeAmbientTo(target, duration, pauseAtEnd = false) {
 }
 
 function startAmbient() {
-  if (!ambientAllowed || !ambientAudio.paused) return;
+  if (!ambientAllowed || ambientStartPending || !ambientAudio.paused) return;
+  ambientStartPending = true;
   ambientAudio.volume = 0;
   ambientAudio.play().then(() => {
-    document.removeEventListener('pointerdown', startAmbient);
-    document.removeEventListener('keydown', startAmbient);
+    ambientStartPending = false;
+    clearAmbientUnlockListeners();
     if (!ambientAllowed) {
       ambientAudio.pause();
       return;
     }
     fadeAmbientTo(AMBIENT_VOLUME, AMBIENT_FADE_IN_MS);
   }).catch(() => {
+    ambientStartPending = false;
     if (!ambientAllowed) return;
-    document.addEventListener('pointerdown', startAmbient, { once: true });
-    document.addEventListener('keydown', startAmbient, { once: true });
+    listenForAmbientUnlock();
   });
+}
+
+function clearAmbientUnlockListeners() {
+  document.removeEventListener('pointerdown', startAmbient, true);
+  document.removeEventListener('click', startAmbient, true);
+  document.removeEventListener('keydown', startAmbient, true);
+}
+
+function listenForAmbientUnlock() {
+  document.addEventListener('pointerdown', startAmbient, { once: true, capture: true });
+  document.addEventListener('click', startAmbient, { once: true, capture: true });
+  document.addEventListener('keydown', startAmbient, { once: true, capture: true });
 }
 
 function stopAmbient(duration = AMBIENT_FADE_OUT_MS) {
   ambientAllowed = false;
-  document.removeEventListener('pointerdown', startAmbient);
-  document.removeEventListener('keydown', startAmbient);
+  clearAmbientUnlockListeners();
   return fadeAmbientTo(0, duration, true);
 }
 
@@ -348,8 +361,8 @@ ambientAudio.addEventListener('error', () => {
   console.error('Unable to load ambient audio from assets/sounds/textures_demo.mp3.');
 });
 window.stopPlayerAmbience = stopAmbient;
-window.addEventListener('pageshow', event => {
-  if (event.persisted && deck.mode === 'empty') resumeAmbient();
+window.addEventListener('pageshow', () => {
+  if (deck.mode === 'empty') resumeAmbient();
 });
 startAmbient();
 
@@ -594,8 +607,6 @@ function buildHero(a) {
   heroFront.innerHTML = coverMarkup(a); heroFront.style.transform = '';
   paintVinyl(heroVinyl, a);
   $('#heroTitle').textContent = a.title.toUpperCase();
-  $('#heroArtist').textContent = a.artist;
-  $('#heroTrack').textContent = `A1 — ${a.title}`;
   hero.setAttribute('aria-label', `Open sleeve ${a.title}`);
 }
 function showUI(text, cancel = true) {
@@ -664,7 +675,6 @@ async function openSleeve() {
   if (busy || stage !== 'closed') return;
   setBusy(true); stage = 'opening';
   hero.classList.remove('is-clickable'); hero.tabIndex = -1;
-  hideUI();
   anim(heroFront, [{ transform: 'translateY(0)' }, { transform: 'translateY(5%)' }, { transform: 'translateY(0)' }], { duration: CFG.animations.openSleeveFrontMs, easing: 'ease-in-out' });
   await anim(heroVinyl, [
     { transform: 'translateY(0%)' }, { transform: 'translateY(-67%)' }, { transform: 'translateY(-62%)' }

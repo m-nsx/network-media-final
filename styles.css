@@ -1511,8 +1511,6 @@ html.high-contrast .sleeve-tag { color: #ffff00; }
 .hero-ui.is-visible { opacity: 1; pointer-events: auto; }
 .hero-eyebrow { font-family: var(--font-summerdreamsans); color: var(--accent-color); margin: 0 0 .3rem; font-size: clamp(.85rem,2vw,1.1rem); }
 .hero-title { font-family: var(--font-akira); font-weight: normal; margin: 0; font-size: clamp(1.1rem,3.6vw,2rem); line-height: 1.15; }
-.hero-artist { margin: .3rem 0 0; font-size: clamp(.95rem,2.4vw,1.25rem); color: var(--tertiary-color); }
-.hero-track { margin: .2rem 0 0; font-size: clamp(.8rem,1.8vw,1rem); color: var(--primary-color); }
 .hero-hint { margin: .9rem 0 .6rem; font-size: clamp(.95rem,2.4vw,1.2rem); min-height: 1.5em; }
 .hero-cancel {
     background: transparent; border: 1px solid currentColor; padding: .55rem .9rem; cursor: pointer;
