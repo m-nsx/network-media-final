@@ -2,7 +2,7 @@
 /* =========================================================
    VINYL ROOM — Logic
    - Configuration: window.PLAYER_CONFIG (player-config.js)
-   - Record shelf: loaded from assets/discs/ (list.json or directory listing)
+   - Record shelf: loaded from list.json or the file:// local manifest
    - Sequence: sleeve -> disc -> turntable -> playback
    - Audio: native HTMLAudioElement playback from assets/discs/
    ========================================================= */
@@ -144,6 +144,15 @@ async function fetchDirectoryDiscs() {
 }
 
 async function loadDiscs() {
+  if (location.protocol === 'file:') {
+    const localManifest = window.LOCAL_DISC_MANIFEST;
+    if (Array.isArray(localManifest)) {
+      return localManifest.map(normalizeDisc).filter(Boolean);
+    }
+    console.error('Local disc manifest is unavailable.');
+    return [];
+  }
+
   const fromManifest = await fetchManifestDiscs();
   if (fromManifest.length) return fromManifest;
   return fetchDirectoryDiscs();
@@ -284,6 +293,18 @@ audio.preservesPitch = false; audio.mozPreservesPitch = false; audio.webkitPrese
 vol.value = clamp(CFG.playback.defaultVolume, 0, 100);
 audio.volume = vol.value / 100;
 const fx = typeof window.createPlayerFX === 'function' ? window.createPlayerFX(audio) : null;
+
+const blockedDiscSound = new Audio('assets/sounds/ui/soft_glass.mp3');
+blockedDiscSound.preload = 'auto';
+blockedDiscSound.volume = 0.5;
+
+function playBlockedDiscSound() {
+  blockedDiscSound.pause();
+  blockedDiscSound.currentTime = 0;
+  blockedDiscSound.play().catch(() => {
+    console.error('Unable to play assets/sounds/ui/soft_glass.mp3.');
+  });
+}
 
 const REST = CFG.playback.restingArmAngle;
 const SPIN = CFG.playback.spinSpeedDegPerSec;
@@ -570,6 +591,7 @@ let stage = null;    // 'closed' | 'opened' | null
 async function pick(album, slot, btn) {
   if (busy) return;
   if (deck.mode !== 'empty') {
+    playBlockedDiscSound();
     toast('A disc is already on the turntable — eject it first with ⏏.');
     btnEject.classList.remove('nudge'); void btnEject.offsetWidth; btnEject.classList.add('nudge');
     return;

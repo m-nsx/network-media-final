@@ -336,6 +336,7 @@ window.createPlayerFX = function createPlayerFX(audio) {
     paramsEl.className = 'fx-params';
 
     const sliders = [];
+    let resetFrame = 0;
     def.params.forEach((p) => {
       const wrap = document.createElement('label');
       wrap.className = 'fx-param';
@@ -369,6 +370,10 @@ window.createPlayerFX = function createPlayerFX(audio) {
       syncFill(mod.values[p.key]);
 
       input.addEventListener('input', () => {
+        if (resetFrame) {
+          cancelAnimationFrame(resetFrame);
+          resetFrame = 0;
+        }
         const num = parseFloat(input.value);
         mod.values[p.key] = num;
         valEl.textContent = formatParamValue(p, num);
@@ -382,13 +387,35 @@ window.createPlayerFX = function createPlayerFX(audio) {
     });
 
     btnReset.addEventListener('click', () => {
-      sliders.forEach(({ param, input, valEl, syncFill }) => {
-        mod.values[param.key] = param.def;
-        input.value = String(param.def);
-        valEl.textContent = formatParamValue(param, param.def);
-        syncFill(param.def);
-      });
-      if (mod.dsp) mod.dsp.apply(mod.values, true);
+      if (resetFrame) cancelAnimationFrame(resetFrame);
+      const startValues = sliders.map(({ input }) => parseFloat(input.value));
+      const startTime = performance.now();
+      const duration = matchMedia('(prefers-reduced-motion: reduce)').matches ? 1 : 500;
+
+      function animateReset(now) {
+        const progress = Math.min((now - startTime) / duration, 1);
+        const eased = progress < 0.5
+          ? 4 * progress * progress * progress
+          : 1 - Math.pow(-2 * progress + 2, 3) / 2;
+
+        sliders.forEach(({ param, input, valEl, syncFill }, index) => {
+          input.value = String(startValues[index] + (param.def - startValues[index]) * eased);
+          const value = parseFloat(input.value);
+          mod.values[param.key] = value;
+          valEl.textContent = formatParamValue(param, value);
+          syncFill(value);
+        });
+
+        if (mod.dsp) mod.dsp.apply(mod.values);
+        if (progress < 1) {
+          resetFrame = requestAnimationFrame(animateReset);
+          return;
+        }
+
+        resetFrame = 0;
+      }
+
+      resetFrame = requestAnimationFrame(animateReset);
     });
 
     card.append(head, paramsEl);

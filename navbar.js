@@ -57,6 +57,24 @@
         const nav = header.querySelector('#primaryNav');
         if (!toggle || !nav) return;
 
+        const currentPageSound = new Audio('assets/sounds/ui/soft_glass.mp3');
+        currentPageSound.preload = 'auto';
+        currentPageSound.volume = 0.5;
+
+        const currentPageLink = nav.querySelector('a[aria-current="page"]');
+        if (currentPageLink) {
+            currentPageLink.href = window.location.href;
+            currentPageLink.addEventListener('click', function (event) {
+                if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+                event.preventDefault();
+                currentPageSound.pause();
+                currentPageSound.currentTime = 0;
+                currentPageSound.play().catch(() => {
+                    console.error('Unable to play assets/sounds/ui/soft_glass.mp3.');
+                });
+            });
+        }
+
         function closeMenu() {
             nav.classList.remove('is-open');
             toggle.setAttribute('aria-expanded', 'false');
