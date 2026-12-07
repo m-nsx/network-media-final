@@ -52,7 +52,6 @@ const CFG = {
     ejectVinylInMs: 850,
     ejectFrontBounceMs: 450,
     ejectShelfReturnMs: 850,
-    roomTurnMs: 700,
     scrollDurationMs: 650,
     toastDurationMs: 3400,
   }, USER_CFG.animations),
@@ -236,8 +235,6 @@ function paintVinyl(el, a) { el.style.setProperty('--label', a.label); el.style.
 /* ---------------------------------------------------------
    DOM
    --------------------------------------------------------- */
-const roomStage = $('#roomStage'), roomEl = $('#room');
-const shelfPanel = $('#shelfPanel'), turntablePanel = $('#turntablePanel');
 const shelfEl = $('#shelf'), deckEl = $('#deck'), turntable = $('#turntable');
 const arm = $('#arm'), armBase = $('#armBase'), armRest = $('#armRest');
 const platterWrap = $('#platterWrap'), recordSlot = $('#recordSlot'), platterRecord = $('#platterRecord');
@@ -276,7 +273,6 @@ function renderShelf(discs) {
     btn.addEventListener('click', () => pick(a, slot, btn));
     shelfEl.appendChild(slot);
   });
-  syncRoomMetrics();
 }
 
 /* ---------------------------------------------------------
@@ -309,7 +305,7 @@ function layoutDeck() {
   const w = turntable.clientWidth, h = turntable.clientHeight;
   if (!w) return;
   const P = { x: w * .89, y: w * .13 }, C = { x: w * .35, y: h / 2 };
-  const recD = recordSlot.offsetWidth;
+  const recD = recordSlot.getBoundingClientRect().width;
   const L = w * .5;
   g = { P, C, L, d: Math.hypot(C.x - P.x, C.y - P.y), rOut: recD / 2 * .93, rIn: recD / 2 * .40 };
   turntable.style.setProperty('--tw', w + 'px');
@@ -425,25 +421,6 @@ function frame(now) {
       }
     }
 
-    // Room 3D camera yaw (inside-the-room 90° corner)
-    if (roomEl) {
-      const canPan = !busy && !dragging && !overlay.classList.contains('is-active');
-      if (canPan && edgeVel !== 0) {
-        targetYaw = clamp(targetYaw + edgeVel * dt, 0, 90);
-        currentWall = targetYaw >= 45 ? 'turntable' : 'shelf';
-      }
-      if (reduceMotion) {
-        currentYaw = targetYaw;
-        microYaw = 0;
-      } else {
-        currentYaw += (targetYaw - currentYaw) * (1 - Math.exp(-8 * dt));
-        const desiredMicro = canPan ? targetMicroYaw : 0;
-        microYaw += (desiredMicro - microYaw) * (1 - Math.exp(-6.5 * dt));
-      }
-      const displayYaw = clamp(currentYaw + (canPan ? microYaw : 0), 0, 90);
-      applyRoomYaw(displayYaw);
-    }
-
     // Progress bar
     if (!dragging && dur) {
       seek.value = prog * 1000;
@@ -547,7 +524,6 @@ function buildHero(a) {
   heroVinyl.hidden = false; heroVinyl.style.transform = ''; heroDisc().style.transform = '';
   heroFront.innerHTML = coverMarkup(a); heroFront.style.transform = '';
   paintVinyl(heroVinyl, a);
-  $('#heroEyebrow').textContent = `${a.id.toUpperCase()} · SIDE A · 33⅓ RPM`;
   $('#heroTitle').textContent = a.title.toUpperCase();
   $('#heroArtist').textContent = a.artist;
   $('#heroTrack').textContent = `A1 — ${a.title}`;
@@ -588,56 +564,6 @@ async function ensureVisible(el) {
 
 let sel = null;      // { album, slot }
 let stage = null;    // 'closed' | 'opened' | null
-let currentWall = 'shelf'; // 'shelf' | 'turntable'
-let currentYaw = 0, targetYaw = 0, microYaw = 0, targetMicroYaw = 0, edgeVel = 0;
-let shelfH = 0, turntableH = 0;
-
-function syncRoomMetrics() {
-  if (!roomEl || !roomStage) return;
-  const w = roomEl.clientWidth;
-  if (w) roomStage.style.setProperty('--wall-w', w + 'px');
-  if (shelfPanel && shelfPanel.offsetHeight) shelfH = shelfPanel.offsetHeight;
-  if (turntablePanel && turntablePanel.offsetHeight) turntableH = turntablePanel.offsetHeight;
-  applyRoomYaw(clamp(currentYaw + microYaw, 0, 90));
-}
-
-function applyRoomYaw(yaw) {
-  if (!roomEl) return;
-  const t = clamp(yaw / 90, 0, 1);
-  roomEl.style.setProperty('--yaw', yaw.toFixed(3));
-  if (shelfH && turntableH) {
-    roomEl.style.height = (shelfH + (turntableH - shelfH) * t).toFixed(1) + 'px';
-  }
-  if (shelfPanel) {
-    shelfPanel.style.setProperty('--shade', (t * 0.9).toFixed(3));
-    const away = yaw >= 45;
-    shelfPanel.classList.toggle('is-away', away);
-    shelfPanel.inert = away;
-    shelfPanel.setAttribute('aria-hidden', String(away));
-  }
-  if (turntablePanel) {
-    turntablePanel.style.setProperty('--shade', ((1 - t) * 0.9).toFixed(3));
-    const away = yaw < 45;
-    turntablePanel.classList.toggle('is-away', away);
-    turntablePanel.inert = away;
-    turntablePanel.setAttribute('aria-hidden', String(away));
-  }
-}
-
-async function goToWall(wall, { immediate = false } = {}) {
-  if (wall !== 'shelf' && wall !== 'turntable') return;
-  currentWall = wall;
-  targetYaw = wall === 'turntable' ? 90 : 0;
-  edgeVel = 0;
-  targetMicroYaw = 0;
-  if (immediate || reduceMotion) {
-    currentYaw = targetYaw;
-    microYaw = 0;
-    applyRoomYaw(currentYaw);
-    return;
-  }
-  await waitUntil(() => Math.abs(currentYaw - targetYaw) < 0.8 && Math.abs(microYaw) < 0.25, 1800);
-}
 
 /* 1 — pick a sleeve: it leaves the shelf and moves to center */
 async function pick(album, slot, btn) {
@@ -690,8 +616,7 @@ async function takeDisc() {
   const H = hero.getBoundingClientRect();
   const start = heroVinylClear(H);
   vinylToGlobal(start);
-  await goToWall('turntable');
-  await ensureVisible(turntablePanel);
+  await ensureVisible(deckEl);
 
   const target = rc(recordSlot.getBoundingClientRect());
   const stand = rc(nowSleeve.getBoundingClientRect());
@@ -791,7 +716,6 @@ async function eject() {
   await anim(heroFront, [{ transform: 'translateY(0)' }, { transform: 'translateY(3%)' }, { transform: 'translateY(0)' }], { duration: CFG.animations.ejectFrontBounceMs, easing: 'ease-in-out' });
 
   // Sleeve returns to the shelf
-  await goToWall('shelf');
   await ensureVisible(slot);
   const to = rc(slot.getBoundingClientRect());
   const p1 = anim(backdrop, [{ opacity: 1 }, { opacity: 0 }], { duration: CFG.animations.backdropFadeOutMs, easing: 'ease' });
@@ -814,74 +738,12 @@ heroVinyl.addEventListener('click', takeDisc);
 heroCancel.addEventListener('click', cancelPick);
 backdrop.addEventListener('click', cancelPick);
 
-/* Room wall navigation (inside-the-room 90° corner: edge-panning, micro-look, swipe) */
-if (roomStage) {
-  const settleFromEdge = () => {
-    if (edgeVel !== 0) {
-      edgeVel = 0;
-      const dest = targetYaw >= 45 ? 'turntable' : 'shelf';
-      currentWall = dest;
-      targetYaw = dest === 'turntable' ? 90 : 0;
-    }
-  };
-
-  roomStage.addEventListener('pointermove', e => {
-    if (e.pointerType !== 'mouse' || busy || dragging || overlay.classList.contains('is-active')) return;
-    const r = roomStage.getBoundingClientRect();
-    if (!r.width) return;
-    const rx = clamp((e.clientX - r.left) / r.width, 0, 1);
-
-    if (rx > 0.90 && targetYaw < 90) {
-      edgeVel = ((rx - 0.90) / 0.10) * 125;
-      targetMicroYaw = 0;
-    } else if (rx < 0.10 && targetYaw > 0) {
-      edgeVel = -((0.10 - rx) / 0.10) * 125;
-      targetMicroYaw = 0;
-    } else {
-      settleFromEdge();
-      if (targetYaw === 0) {
-        targetMicroYaw = Math.max(0, (rx - 0.45) * 9);
-      } else if (targetYaw === 90) {
-        targetMicroYaw = Math.min(0, (rx - 0.55) * 9);
-      }
-    }
-  });
-
-  roomStage.addEventListener('pointerleave', () => {
-    settleFromEdge();
-    targetMicroYaw = 0;
-  });
-
-  let swipeX = null, swipeY = null;
-  roomStage.addEventListener('touchstart', e => {
-    if (e.touches.length !== 1 || e.target.closest('input')) return;
-    swipeX = e.touches[0].clientX;
-    swipeY = e.touches[0].clientY;
-  }, { passive: true });
-  roomStage.addEventListener('touchend', e => {
-    if (swipeX === null || busy || dragging) { swipeX = null; swipeY = null; return; }
-    const t = e.changedTouches[0];
-    const dx = t.clientX - swipeX;
-    const dy = t.clientY - swipeY;
-    swipeX = null; swipeY = null;
-    if (Math.abs(dx) > 55 && Math.abs(dx) > Math.abs(dy) * 1.4) {
-      if (dx < 0 && currentWall === 'shelf') goToWall('turntable');
-      else if (dx > 0 && currentWall === 'turntable') goToWall('shelf');
-    }
-  }, { passive: true });
-}
-
 /* ---------------------------------------------------------
    Startup
    --------------------------------------------------------- */
-const roomObserver = new ResizeObserver(syncRoomMetrics);
-if (roomStage) roomObserver.observe(roomStage);
-if (shelfPanel) roomObserver.observe(shelfPanel);
-if (turntablePanel) roomObserver.observe(turntablePanel);
 new ResizeObserver(layoutDeck).observe(turntable);
-addEventListener('resize', () => { syncRoomMetrics(); layoutDeck(); });
-goToWall('shelf', { immediate: true });
-syncRoomMetrics(); layoutDeck(); ui();
+addEventListener('resize', layoutDeck);
+layoutDeck(); ui();
 loadDiscs().then(renderShelf);
 requestAnimationFrame(frame);
 

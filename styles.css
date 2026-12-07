@@ -1144,57 +1144,21 @@ html.high-contrast .sleeve-tag { color: #ffff00; }
 .steps span { font-family: var(--font-summerdreamsans); color: var(--accent-color); margin-right: .4rem; }
 .noscript { padding: var(--content-padding); font-family: var(--font-cafe); }
 
-/* 3D Inside-the-Room Two-Wall Corner (90 degrees, concave) */
-.room-stage {
-    --wall-w: 1000px;
-    position: relative;
-    padding: var(--content-padding);
-    perspective: calc(var(--wall-w) * 1.35);
-    perspective-origin: 50% 42%;
-    overflow: hidden;
-    background: radial-gradient(ellipse at 50% 0%, rgba(0,0,0,.06) 0%, transparent 70%);
-}
 .room {
-    --yaw: 0;
-    position: relative;
-    width: 100%;
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    transform-style: preserve-3d;
-    transform: translateZ(calc(var(--wall-w) * 0.5)) rotateY(calc(var(--yaw) * 1deg)) translateZ(calc(var(--wall-w) * -0.5));
-    will-change: transform;
+    display: grid; grid-template-columns: minmax(0,1fr); gap: clamp(.75rem,2vw,1.25rem);
+    padding: var(--content-padding);
+}
+@media (min-width: 1280px) {
+    .room { grid-template-columns: minmax(0,1fr) minmax(0,1fr); align-items: start; }
+    #turntablePanel { position: sticky; top: calc(clamp(3.5rem,8vw,6.25rem) + 1rem); }
 }
 
 .panel {
-    grid-area: 1 / 1;
-    align-self: start;
-    position: relative;
     background: var(--tertiary-color);
     padding: clamp(1rem,3vw,1.5rem);
     display: flex; flex-direction: column; gap: clamp(.75rem,2vw,1.25rem);
     min-width: 0;
-    backface-visibility: hidden;
-    --shade: 0;
 }
-.panel::after {
-    content: '';
-    position: absolute; inset: 0; z-index: 10;
-    background: rgba(0, 0, 0, .42);
-    opacity: var(--shade);
-    pointer-events: none;
-}
-#shelfPanel {
-    transform: rotateY(0deg);
-    box-shadow: inset -14px 0 28px -14px rgba(0, 0, 0, .28);
-}
-#turntablePanel {
-    left: 100%;
-    width: 100%;
-    transform-origin: 0% 50%;
-    transform: rotateY(-90deg);
-    box-shadow: inset 14px 0 28px -14px rgba(0, 0, 0, .28);
-}
-.panel.is-away { pointer-events: none; }
 .panel-title {
     font-family: var(--font-akira); font-weight: normal;
     font-size: clamp(1.3rem, 3.6vw, 2.4rem); line-height: 1.12; margin: 0;
@@ -1271,42 +1235,20 @@ html.high-contrast .sleeve-tag { color: #ffff00; }
 .slot:hover .sleeve-tag, .slot:focus-within .sleeve-tag { opacity: 1; transform: none; }
 @media (hover: none) { .sleeve-tag { opacity: 1; transform: none; } }
 
-/* Turntable (tilted on a table while .deck-bottom stays facing the user) */
+/* Turntable */
 .deck { display: flex; flex-direction: column; gap: clamp(.75rem,2vw,1.25rem); }
 
-.turntable-table {
-    position: relative;
-    width: min(100%, 780px);
-    margin: 0 auto;
-    padding: clamp(.25rem, 1vw, .5rem) 0 clamp(1.1rem, 2.5vw, 1.75rem);
-    perspective: 960px;
-    perspective-origin: 50% 42%;
-}
-.turntable-table::after {
-    content: '';
-    position: absolute; left: 4%; right: 4%; bottom: 0; height: 26%;
-    z-index: 0; pointer-events: none;
-    background: linear-gradient(to bottom, rgba(0,0,0,.04), rgba(0,0,0,.18));
-    border-bottom: 3px solid rgba(43, 43, 43, .32);
-    transform: rotateX(62deg);
-    transform-origin: 50% 100%;
-}
 .turntable {
     --tw: 600px; --L: 300px;
-    position: relative; z-index: 1; width: 100%; margin: 0 auto;
+    position: relative; width: min(100%, 780px); margin: 0 auto;
     aspect-ratio: 1.45;
-    transform-origin: 50% 78%;
-    transform: rotateX(40deg);
     background:
         radial-gradient(circle at 12px 12px, #0d0d0d 0 3px, transparent 4px),
         radial-gradient(circle at calc(100% - 12px) 12px, #0d0d0d 0 3px, transparent 4px),
         radial-gradient(circle at 12px calc(100% - 12px), #0d0d0d 0 3px, transparent 4px),
         radial-gradient(circle at calc(100% - 12px) calc(100% - 12px), #0d0d0d 0 3px, transparent 4px),
         linear-gradient(150deg,#383836,#232322);
-    box-shadow:
-        0 14px 0 #161615,
-        0 26px 42px rgba(0,0,0,.5),
-        inset 0 0 0 2px rgba(255,255,255,.06);
+    box-shadow: 0 14px 34px rgba(0,0,0,.4), inset 0 0 0 2px rgba(255,255,255,.06);
     overflow: hidden;
 }
 .tt-led {
@@ -1594,8 +1536,7 @@ html.high-contrast .sleeve-tag { color: #ffff00; }
 
 @media (prefers-reduced-motion: reduce) {
     html { scroll-behavior: auto; }
-    .slot, .sleeve, .hero-front, .hero-ui, .toast, .ctl, .arm, .tt-led,
-    .room, .panel::after, .room-tab {
+    .slot, .sleeve, .hero-front, .hero-ui, .toast, .ctl, .arm, .tt-led {
         animation-duration: 1ms !important; animation-delay: 0ms !important; transition-duration: 1ms !important;
     }
 }
