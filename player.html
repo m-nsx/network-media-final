@@ -29,21 +29,20 @@
 
         <noscript><p class="noscript">This page requires JavaScript to work.</p></noscript>
 
-        <div class="room">
+        <div class="room-stage" id="roomStage">
+            <div class="room" id="room">
 
-            <!-- ================= RECORD SHELF ================= -->
-            <section class="panel" id="shelfPanel" aria-labelledby="t-shelf">
-                <h2 class="panel-title" id="t-shelf">Record Shelf</h2>
-                <div class="shelf" id="shelf"></div>
-            </section>
+                <!-- ================= RECORD SHELF (WALL 1) ================= -->
+                <section class="panel" id="shelfPanel" aria-label="Record shelf">
+                    <div class="shelf" id="shelf"></div>
+                </section>
 
-            <!-- ================= TURNTABLE ================= -->
-            <section class="panel" id="turntablePanel" aria-labelledby="t-deck">
-                <h2 class="panel-title" id="t-deck">Turntable</h2>
-
+                <!-- ================= TURNTABLE (WALL 2, 90° RIGHT) ================= -->
+                <section class="panel" id="turntablePanel" aria-label="Turntable">
                 <div class="deck" id="deck">
 
-                    <div class="turntable" id="turntable">
+                    <div class="turntable-table">
+                        <div class="turntable" id="turntable">
                         <span class="tt-led" aria-hidden="true"></span>
                         <span class="tt-brand" aria-hidden="true">418</span>
 
@@ -63,13 +62,14 @@
                             <div class="arm-tube"></div>
                             <div class="arm-head"></div>
                         </div>
+                        </div>
                     </div>
 
                     <div class="deck-bottom">
                         <div class="console">
                             <div class="lcd" aria-live="polite">
                                 <span class="lcd-state" id="lcdState">NO DISC</span>
-                                <span class="lcd-title" id="lcdTitle">Choose a sleeve from the record shelf</span>
+                                <span class="lcd-title" id="lcdTitle">Choose one from the record shelf</span>
                             </div>
 
                             <div class="seek-row">
@@ -103,6 +103,7 @@
 
                 </div>
             </section>
+            </div>
         </div>
     </main>
 
