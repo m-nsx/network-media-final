@@ -55,12 +55,6 @@ const CFG = {
     scrollDurationMs: 650,
     toastDurationMs: 3400,
   }, USER_CFG.animations),
-  parallax: Object.assign({
-    enabled: true,
-    perspectivePx: 900,
-    maxTiltDeg: 10,
-    layerShiftPx: 12,
-  }, USER_CFG.parallax),
   artStyles: Array.isArray(USER_CFG.artStyles) && USER_CFG.artStyles.length
     ? USER_CFG.artStyles
     : ['rings', 'waves', 'bars', 'sun', 'tri', 'grid', 'checker', 'halftone'],
@@ -500,46 +494,6 @@ addEventListener('keydown', e => {
 });
 
 /* ---------------------------------------------------------
-   Parallax for centered sleeve view
-   --------------------------------------------------------- */
-function setParallaxEnabled(on) {
-  if (!on || !CFG.parallax.enabled || reduceMotion) {
-    hero.classList.remove('is-parallax');
-    resetParallax();
-    return;
-  }
-  hero.style.setProperty('--parallax-perspective', CFG.parallax.perspectivePx + 'px');
-  hero.classList.add('is-parallax');
-}
-
-function resetParallax() {
-  hero.style.setProperty('--tilt-x', '0deg');
-  hero.style.setProperty('--tilt-y', '0deg');
-  hero.style.setProperty('--px', '0px');
-  hero.style.setProperty('--py', '0px');
-}
-
-function updateParallax(clientX, clientY) {
-  if (!CFG.parallax.enabled || reduceMotion || busy) return;
-  if (!(stage === 'closed' || stage === 'opened')) return;
-  const r = hero.getBoundingClientRect();
-  if (!r.width || !r.height) return;
-  const cx = r.left + r.width / 2;
-  const cy = r.top + r.height / 2;
-  const nx = clamp((clientX - cx) / Math.max(r.width * 0.85, 1), -1, 1);
-  const ny = clamp((clientY - cy) / Math.max(r.height * 0.85, 1), -1, 1);
-  const maxTilt = CFG.parallax.maxTiltDeg;
-  const shift = CFG.parallax.layerShiftPx;
-  hero.style.setProperty('--tilt-x', (-ny * maxTilt).toFixed(2) + 'deg');
-  hero.style.setProperty('--tilt-y', (nx * maxTilt).toFixed(2) + 'deg');
-  hero.style.setProperty('--px', (nx * shift).toFixed(2) + 'px');
-  hero.style.setProperty('--py', (ny * shift).toFixed(2) + 'px');
-}
-
-overlay.addEventListener('pointermove', e => updateParallax(e.clientX, e.clientY));
-overlay.addEventListener('pointerleave', resetParallax);
-
-/* ---------------------------------------------------------
    Animated sequences: sleeve <-> disc <-> turntable
    --------------------------------------------------------- */
 const VB = 300;
@@ -548,7 +502,7 @@ const flyTf = (src, H) => {
   const h = rc(H);
   return `translate(${src.cx - h.cx}px,${src.cy - h.cy}px) scale(${src.d / h.d})`;
 };
-const heroVinylOut = H => ({ cx: H.left + H.width / 2, cy: H.top + H.height / 2 - .62 * H.width * .92, d: H.width * .92 });
+const heroVinylClear = H => ({ cx: H.left + H.width / 2, cy: H.top + H.height / 2 - 1.1 * H.width * .92, d: H.width * .92 });
 const arcFrames = (a, b, lift = 110) => {
   const mid = { cx: (a.cx + b.cx) / 2, cy: Math.min(a.cy, b.cy) - lift, d: Math.max(a.d, b.d) * 1.08 };
   return [{ transform: vTf(a.cx, a.cy, a.d) }, { transform: vTf(mid.cx, mid.cy, mid.d) }, { transform: vTf(b.cx, b.cy, b.d) }];
@@ -566,7 +520,6 @@ function vinylToHero() {
   hero.insertBefore(heroVinyl, heroFront);
 }
 function buildHero(a) {
-  setParallaxEnabled(false);
   vinylToHero();
   heroVinyl.hidden = false; heroVinyl.style.transform = ''; heroDisc().style.transform = '';
   heroFront.innerHTML = coverMarkup(a); heroFront.style.transform = '';
@@ -585,7 +538,6 @@ function showUI(text, cancel = true) {
 const hideUI = () => heroUI.classList.remove('is-visible');
 function openOverlay() { overlay.classList.add('is-active'); overlay.setAttribute('aria-hidden', 'false'); }
 function closeOverlay() {
-  setParallaxEnabled(false);
   overlay.classList.remove('is-active'); overlay.setAttribute('aria-hidden', 'true');
   hero.style.transform = ''; backdrop.style.opacity = ''; hideUI();
 }
@@ -633,9 +585,7 @@ async function pick(album, slot, btn) {
   slot.classList.add('is-out');
   anim(backdrop, [{ opacity: 0 }, { opacity: 1 }], { duration: CFG.animations.backdropFadeInMs, easing: 'ease' });
   await anim(hero, [{ transform: flyTf(from, H) }, { transform: 'none' }], { duration: CFG.animations.pickFlyMs });
-  hero.style.transform = '';
   stage = 'closed';
-  setParallaxEnabled(true);
   hero.classList.add('is-clickable'); hero.tabIndex = 0; hero.focus({ preventScroll: true });
   showUI('Click the sleeve to open it.');
   setBusy(false);
@@ -645,38 +595,32 @@ async function pick(album, slot, btn) {
 async function openSleeve() {
   if (busy || stage !== 'closed') return;
   setBusy(true); stage = 'opening';
-  setParallaxEnabled(false);
-  hero.style.transform = '';
-  heroFront.style.transform = '';
   hero.classList.remove('is-clickable'); hero.tabIndex = -1;
   hideUI();
   anim(heroFront, [{ transform: 'translateY(0)' }, { transform: 'translateY(5%)' }, { transform: 'translateY(0)' }], { duration: CFG.animations.openSleeveFrontMs, easing: 'ease-in-out' });
   await anim(heroVinyl, [
     { transform: 'translateY(0%)' }, { transform: 'translateY(-67%)' }, { transform: 'translateY(-62%)' }
   ], { duration: CFG.animations.openSleeveVinylMs, easing: 'ease-out' });
-  heroFront.style.transform = '';
   heroVinyl.classList.add('is-ready'); heroVinyl.setAttribute('tabindex', '0'); heroVinyl.focus({ preventScroll: true });
   stage = 'opened';
-  setParallaxEnabled(true);
   showUI('Click the disc to take it.');
   setBusy(false);
 }
 
-/* 3 — take disc: it flies to the turntable, the sleeve rests beside it */
+/* 3 — take disc: pull completely out between sleeve layers, then fly to turntable */
 async function takeDisc() {
   if (busy || stage !== 'opened') return;
   setBusy(true); stage = 'taking';
-  setParallaxEnabled(false);
-  hero.style.transform = '';
-  heroFront.style.transform = '';
   hideUI();
+  heroVinyl.classList.remove('is-ready');
+  await anim(heroVinyl, [{ transform: 'translateY(-62%)' }, { transform: 'translateY(-110%)' }], { duration: Math.round(CFG.animations.openSleeveVinylMs * 0.38), easing: 'ease-in' });
   const H = hero.getBoundingClientRect();
-  vinylToGlobal(heroVinylOut(H));
+  const start = heroVinylClear(H);
+  vinylToGlobal(start);
   await ensureVisible(deckEl);
 
   const target = rc(recordSlot.getBoundingClientRect());
   const stand = rc(nowSleeve.getBoundingClientRect());
-  const start = heroVinylOut(H);
   const endRot = 720 + rot;
   const disc = heroDisc();
 
@@ -718,9 +662,6 @@ async function cancelPick() {
   if (busy || !(stage === 'closed' || stage === 'opened')) return;
   setBusy(true);
   const was = stage; stage = 'leaving';
-  setParallaxEnabled(false);
-  hero.style.transform = '';
-  heroFront.style.transform = '';
   hideUI(); hero.classList.remove('is-clickable'); heroVinyl.classList.remove('is-ready');
   if (was === 'opened') await anim(heroVinyl, [{ transform: 'translateY(-62%)' }, { transform: 'translateY(0%)' }], { duration: CFG.animations.cancelVinylReturnMs, easing: EASE.inout });
   const H = hero.getBoundingClientRect();
@@ -749,7 +690,7 @@ async function eject() {
   hero.style.transform = flyTf(stand, H);
   nowSleeve.classList.remove('has-sleeve');
 
-  // Disc leaves the turntable
+  // Disc leaves the turntable and arrives clear above the sleeve
   const from = rc(recordSlot.getBoundingClientRect());
   const disc = heroDisc();
   const endRot = Math.ceil(rot / 360) * 360 + 360;
@@ -757,7 +698,7 @@ async function eject() {
   vinylToGlobal(from);
   platterRecord.hidden = true;
 
-  const out = heroVinylOut(H);
+  const out = heroVinylClear(H);
   const pBack = anim(backdrop, [{ opacity: 0 }, { opacity: 1 }], { duration: CFG.animations.backdropFadeInMs, easing: 'ease' });
   const pHero = anim(hero, [{ transform: flyTf(stand, H) }, { transform: 'none' }], { duration: CFG.animations.ejectSleeveFlyMs });
   const pDisc = (async () => {
@@ -769,10 +710,10 @@ async function eject() {
   })();
   await Promise.all([pBack, pHero, pDisc]);
 
-  // Disc slides back into the sleeve
+  // Disc slides back into the sleeve between hero-back and hero-front
   disc.style.transform = '';
-  vinylToHero(); heroVinyl.style.transform = 'translateY(-62%)';
-  await anim(heroVinyl, [{ transform: 'translateY(-62%)' }, { transform: 'translateY(0%)' }], { duration: CFG.animations.ejectVinylInMs, easing: EASE.inout });
+  vinylToHero(); heroVinyl.style.transform = 'translateY(-110%)';
+  await anim(heroVinyl, [{ transform: 'translateY(-110%)' }, { transform: 'translateY(0%)' }], { duration: CFG.animations.ejectVinylInMs, easing: EASE.inout });
   await anim(heroFront, [{ transform: 'translateY(0)' }, { transform: 'translateY(3%)' }, { transform: 'translateY(0)' }], { duration: CFG.animations.ejectFrontBounceMs, easing: 'ease-in-out' });
 
   // Sleeve returns to the shelf

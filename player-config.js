@@ -50,14 +50,6 @@ window.PLAYER_CONFIG = {
         toastDurationMs: 3400
     },
 
-    // Centered sleeve parallax effect
-    parallax: {
-        enabled: true,
-        perspectivePx: 900,
-        maxTiltDeg: 10,
-        layerShiftPx: 12
-    },
-
     // Default cover art styles & color palettes (used when a disc has no custom cover image)
     artStyles: ['rings', 'waves', 'bars', 'sun', 'tri', 'grid', 'checker', 'halftone'],
     palettes: [
