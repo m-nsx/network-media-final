@@ -284,6 +284,75 @@ audio.preservesPitch = false; audio.mozPreservesPitch = false; audio.webkitPrese
 vol.value = clamp(CFG.playback.defaultVolume, 0, 100);
 audio.volume = vol.value / 100;
 
+const ambientAudio = new Audio('assets/sounds/textures_demo.mp3');
+const AMBIENT_VOLUME = 0.12;
+const AMBIENT_FADE_IN_MS = 1800;
+const AMBIENT_FADE_OUT_MS = 700;
+ambientAudio.loop = true;
+ambientAudio.preload = 'auto';
+ambientAudio.volume = 0;
+let ambientAllowed = true;
+let ambientFadeFrame = 0;
+
+function fadeAmbientTo(target, duration, pauseAtEnd = false) {
+  cancelAnimationFrame(ambientFadeFrame);
+  const startVolume = ambientAudio.volume;
+  const startTime = performance.now();
+  return new Promise(resolve => {
+    function step(now) {
+      const progress = duration ? clamp((now - startTime) / duration, 0, 1) : 1;
+      ambientAudio.volume = startVolume + (target - startVolume) * progress;
+      if (progress < 1) {
+        ambientFadeFrame = requestAnimationFrame(step);
+        return;
+      }
+      if (pauseAtEnd) ambientAudio.pause();
+      resolve();
+    }
+    ambientFadeFrame = requestAnimationFrame(step);
+  });
+}
+
+function startAmbient() {
+  if (!ambientAllowed || !ambientAudio.paused) return;
+  ambientAudio.volume = 0;
+  ambientAudio.play().then(() => {
+    document.removeEventListener('pointerdown', startAmbient);
+    document.removeEventListener('keydown', startAmbient);
+    if (!ambientAllowed) {
+      ambientAudio.pause();
+      return;
+    }
+    fadeAmbientTo(AMBIENT_VOLUME, AMBIENT_FADE_IN_MS);
+  }).catch(() => {
+    if (!ambientAllowed) return;
+    document.addEventListener('pointerdown', startAmbient, { once: true });
+    document.addEventListener('keydown', startAmbient, { once: true });
+  });
+}
+
+function stopAmbient(duration = AMBIENT_FADE_OUT_MS) {
+  ambientAllowed = false;
+  document.removeEventListener('pointerdown', startAmbient);
+  document.removeEventListener('keydown', startAmbient);
+  return fadeAmbientTo(0, duration, true);
+}
+
+function resumeAmbient() {
+  ambientAllowed = true;
+  if (ambientAudio.paused) startAmbient();
+  else fadeAmbientTo(AMBIENT_VOLUME, AMBIENT_FADE_IN_MS);
+}
+
+ambientAudio.addEventListener('error', () => {
+  console.error('Unable to load ambient audio from assets/sounds/textures_demo.mp3.');
+});
+window.stopPlayerAmbience = stopAmbient;
+window.addEventListener('pageshow', event => {
+  if (event.persisted && deck.mode === 'empty') resumeAmbient();
+});
+startAmbient();
+
 const REST = CFG.playback.restingArmAngle;
 const SPIN = CFG.playback.spinSpeedDegPerSec;
 const MIN_RATE = CFG.playback.minPlaybackRate;
@@ -641,6 +710,7 @@ async function takeDisc() {
   // Landing: the platter disc takes over
   paintVinyl(platterRecord, a);
   platterRecord.hidden = false;
+  stopAmbient();
   disc.style.transform = '';
   heroVinyl.hidden = true;
   nowSleeve.querySelector('svg, img')?.remove();
@@ -729,6 +799,7 @@ async function eject() {
   deck.album = null; deck.slot = null; deck.ready = false; deck.error = false; sel = null;
   tCur.textContent = '0:00'; tDur.textContent = '0:00'; seek.value = 0; seek.style.setProperty('--p', '0%');
   setMode('empty'); setBusy(false);
+  resumeAmbient();
 }
 
 /* Overlay interactions */
