@@ -7,6 +7,53 @@
   <link rel="stylesheet" href="styles.css">
   <script src="background-music.js" defer></script>
   <script src="page-navigation-sound.js" defer></script>
+  <script>
+    (() => {
+      const landingSound = new Audio('assets/sounds/ui/land.mp3');
+      const playedKey = 'mnsx_land_sound_played';
+      landingSound.preload = 'auto';
+      let playedOnThisPage = false;
+
+      function hasPlayed() {
+        if (playedOnThisPage) return true;
+        try {
+          return localStorage.getItem(playedKey) === '1';
+        } catch (error) {
+          console.error('Unable to check landing sound playback state.', error);
+          return false;
+        }
+      }
+
+      function rememberPlayback() {
+        playedOnThisPage = true;
+        try {
+          localStorage.setItem(playedKey, '1');
+        } catch (error) {
+          console.error('Unable to save landing sound playback state.', error);
+        }
+      }
+
+      function retryFromGesture() {
+        document.removeEventListener('pointerdown', retryFromGesture, true);
+        document.removeEventListener('keydown', retryFromGesture, true);
+        playLandingSound();
+      }
+
+      function playLandingSound() {
+        if (hasPlayed()) return;
+        landingSound.play().then(rememberPlayback).catch((error) => {
+          if (error.name !== 'NotAllowedError') {
+            console.error('Unable to play assets/sounds/ui/land.mp3.', error);
+            return;
+          }
+          document.addEventListener('pointerdown', retryFromGesture, { once: true, capture: true });
+          document.addEventListener('keydown', retryFromGesture, { once: true, capture: true });
+        });
+      }
+
+      window.addEventListener('pageshow', playLandingSound);
+    })();
+  </script>
   <script>document.documentElement.classList.add('is-loading');</script>
   <style>
     :root{ --landing-accent: var(--accent-color); --landing-bg: var(--secondary-color); }

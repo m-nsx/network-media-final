@@ -60,18 +60,55 @@
         const currentPageSound = new Audio('assets/sounds/ui/soft_glass.mp3');
         currentPageSound.preload = 'auto';
         currentPageSound.volume = 0.5;
+        const secretClickStorageKey = 'mnsx-secret-page-clicks';
+
+        function isUnmodifiedPrimaryClick(event) {
+            return event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey;
+        }
+
+        function countBrandClick() {
+            try {
+                const count = (Number(sessionStorage.getItem(secretClickStorageKey)) || 0) + 1;
+                if (count >= 6) {
+                    sessionStorage.removeItem(secretClickStorageKey);
+                } else {
+                    sessionStorage.setItem(secretClickStorageKey, String(count));
+                }
+                return count;
+            } catch (error) {
+                console.error('Unable to count MNSX brand clicks.', error);
+                return 0;
+            }
+        }
+
+        function playCurrentPageSound(event) {
+            if (!isUnmodifiedPrimaryClick(event)) return;
+            event.preventDefault();
+            currentPageSound.pause();
+            currentPageSound.currentTime = 0;
+            currentPageSound.play().catch(() => {
+                console.error('Unable to play assets/sounds/ui/soft_glass.mp3.');
+            });
+        }
 
         const currentPageLink = nav.querySelector('a[aria-current="page"]');
         if (currentPageLink) {
             currentPageLink.href = window.location.href;
-            currentPageLink.addEventListener('click', function (event) {
-                if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-                event.preventDefault();
-                currentPageSound.pause();
-                currentPageSound.currentTime = 0;
-                currentPageSound.play().catch(() => {
-                    console.error('Unable to play assets/sounds/ui/soft_glass.mp3.');
-                });
+            currentPageLink.addEventListener('click', playCurrentPageSound);
+        }
+
+        const brandLink = header.querySelector('.brand');
+        if (brandLink) {
+            const isHomePage = getCurrentPage() === 'index.html';
+            if (isHomePage) brandLink.href = window.location.href;
+            brandLink.addEventListener('click', function (event) {
+                if (!isUnmodifiedPrimaryClick(event)) return;
+                if (countBrandClick() >= 6) {
+                    event.preventDefault();
+                    window.location.assign('secret.html');
+                    return;
+                }
+                if (isHomePage) playCurrentPageSound(event);
             });
         }
 

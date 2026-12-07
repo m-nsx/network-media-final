@@ -2,7 +2,7 @@
 /* =========================================================
    VINYL ROOM — Modular Audio FX Rack (Web Audio API)
    - Default: no active modules
-   - Modules: Equalizer, Compressor, Delay, Reverb
+   - Modules: Equalizer, Compressor, Delay, Reverb, Vinyl Grain, Phaser/Flanger
    - Real-time chaining, per-module bypass, reset & removal
    ========================================================= */
 (() => {
@@ -185,6 +185,182 @@ const MODULE_DEFS = {
         dispose() { clearTimeout(irTimer); }
       };
     }
+  },
+
+  vinyl: {
+    name: 'VINYL GRAIN',
+    params: [
+      { key: 'surface',  label: 'SURFACE',  min: 0,    max: 100,   step: 1,   def: 18,   unit: '%' },
+      { key: 'crackle',  label: 'CRACKLE',  min: 0,    max: 100,   step: 1,   def: 20,   unit: '%' },
+      { key: 'tone',     label: 'TONE',     min: 2000, max: 12000, step: 100, def: 7000, unit: 'Hz' },
+    ],
+    create(ctx, values, audio) {
+      const input = ctx.createGain();
+      const output = ctx.createGain();
+      const dry = ctx.createGain();
+      const highpass = ctx.createBiquadFilter();
+      const tone = ctx.createBiquadFilter();
+      const surfaceGain = ctx.createGain();
+      const crackleGain = ctx.createGain();
+      const playbackGate = ctx.createGain();
+
+      highpass.type = 'highpass';
+      highpass.frequency.value = 120;
+      tone.type = 'lowpass';
+
+      input.connect(dry);
+      dry.connect(output);
+      highpass.connect(tone);
+      tone.connect(surfaceGain);
+      tone.connect(crackleGain);
+      surfaceGain.connect(playbackGate);
+      crackleGain.connect(playbackGate);
+      playbackGate.connect(output);
+
+      const bufferLength = Math.floor(ctx.sampleRate * 6);
+      const surfaceBuffer = ctx.createBuffer(1, bufferLength, ctx.sampleRate);
+      const surfaceSamples = surfaceBuffer.getChannelData(0);
+      let lowFrequencyNoise = 0;
+      for (let i = 0; i < bufferLength; i++) {
+        const whiteNoise = Math.random() * 2 - 1;
+        lowFrequencyNoise = lowFrequencyNoise * 0.985 + whiteNoise * 0.015;
+        surfaceSamples[i] = whiteNoise * 0.15 + lowFrequencyNoise * 0.2;
+      }
+
+      const crackleBuffer = ctx.createBuffer(1, bufferLength, ctx.sampleRate);
+      const crackleSamples = crackleBuffer.getChannelData(0);
+      for (let i = 0; i < bufferLength; i++) {
+        if (Math.random() >= 1.5 / ctx.sampleRate) continue;
+        const pulseLength = Math.max(2, Math.floor(ctx.sampleRate * (0.0006 + Math.random() * 0.0014)));
+        const amplitude = (Math.random() < 0.5 ? -1 : 1) * (0.4 + Math.random() * 0.6);
+        for (let j = 0; j < pulseLength && i + j < bufferLength; j++) {
+          crackleSamples[i + j] += amplitude * Math.exp(-j / (pulseLength * 0.2));
+        }
+      }
+
+      const surfaceSource = ctx.createBufferSource();
+      surfaceSource.buffer = surfaceBuffer;
+      surfaceSource.loop = true;
+      surfaceSource.connect(highpass);
+
+      const crackleSource = ctx.createBufferSource();
+      crackleSource.buffer = crackleBuffer;
+      crackleSource.loop = true;
+      crackleSource.connect(highpass);
+
+      const applyPlaybackGate = () => {
+        const audible = !audio.paused && !audio.ended && !audio.muted && audio.volume > 0;
+        playbackGate.gain.setTargetAtTime(audible ? audio.volume : 0, ctx.currentTime, 0.025);
+      };
+      ['play', 'playing', 'pause', 'ended', 'volumechange'].forEach((event) => {
+        audio.addEventListener(event, applyPlaybackGate);
+      });
+
+      const apply = (v) => {
+        const t = ctx.currentTime;
+        tone.frequency.setTargetAtTime(v.tone, t, 0.02);
+        surfaceGain.gain.setTargetAtTime(v.surface / 100 * 0.035, t, 0.02);
+        crackleGain.gain.setTargetAtTime(v.crackle / 100 * 0.07, t, 0.02);
+      };
+      apply(values);
+      applyPlaybackGate();
+      surfaceSource.start();
+      crackleSource.start();
+
+      return {
+        input,
+        output,
+        apply,
+        dispose() {
+          ['play', 'playing', 'pause', 'ended', 'volumechange'].forEach((event) => {
+            audio.removeEventListener(event, applyPlaybackGate);
+          });
+          surfaceSource.stop();
+          crackleSource.stop();
+        }
+      };
+    }
+  },
+
+  phaser: {
+    name: 'PHASER / FLANGER',
+    params: [
+      { key: 'rate',     label: 'RATE',     min: 0.1,  max: 5,   step: 0.1, def: 0.4, unit: 'Hz' },
+      { key: 'depth',    label: 'DEPTH',    min: 0,    max: 100, step: 1,   def: 60,  unit: '%' },
+      { key: 'feedback', label: 'FEEDBACK', min: 0,    max: 85,  step: 1,   def: 25,  unit: '%' },
+      { key: 'mix',      label: 'MIX',      min: 0,    max: 100, step: 1,   def: 35,  unit: '%' },
+    ],
+    create(ctx, values) {
+      const input = ctx.createGain();
+      const output = ctx.createGain();
+      const dry = ctx.createGain();
+      const phaseWet = ctx.createGain();
+      const phaseFeedback = ctx.createGain();
+      const flangerWet = ctx.createGain();
+      const flangerFeedback = ctx.createGain();
+      const delay = ctx.createDelay(0.05);
+      const lfo = ctx.createOscillator();
+      const delayDepth = ctx.createGain();
+      const stageFrequencies = [350, 700, 1400, 2800];
+      const stages = stageFrequencies.map((frequency) => {
+        const filter = ctx.createBiquadFilter();
+        filter.type = 'allpass';
+        filter.frequency.value = frequency;
+        filter.Q.value = 0.7;
+        const depth = ctx.createGain();
+        lfo.connect(depth);
+        depth.connect(filter.frequency);
+        return { filter, depth, frequency };
+      });
+
+      lfo.type = 'sine';
+      lfo.connect(delayDepth);
+      delayDepth.connect(delay.delayTime);
+
+      input.connect(dry);
+      dry.connect(output);
+      input.connect(stages[0].filter);
+      for (let i = 0; i < stages.length - 1; i++) {
+        stages[i].filter.connect(stages[i + 1].filter);
+      }
+      stages[stages.length - 1].filter.connect(phaseWet);
+      phaseWet.connect(output);
+      stages[stages.length - 1].filter.connect(phaseFeedback);
+      phaseFeedback.connect(stages[0].filter);
+
+      input.connect(delay);
+      delay.connect(flangerWet);
+      flangerWet.connect(output);
+      delay.connect(flangerFeedback);
+      flangerFeedback.connect(delay);
+
+      const apply = (v) => {
+        const t = ctx.currentTime;
+        const mix = v.mix / 100;
+        const depth = v.depth / 100;
+        const wet = Math.sin(mix * Math.PI * 0.5);
+        lfo.frequency.setTargetAtTime(v.rate, t, 0.02);
+        delay.delayTime.setTargetAtTime(0.006, t, 0.02);
+        delayDepth.gain.setTargetAtTime(depth * 0.0045, t, 0.02);
+        stages.forEach((stage) => {
+          stage.depth.gain.setTargetAtTime(stage.frequency * depth * 0.45, t, 0.02);
+        });
+        phaseFeedback.gain.setTargetAtTime(v.feedback / 100 * 0.72, t, 0.02);
+        flangerFeedback.gain.setTargetAtTime(v.feedback / 100 * 0.72, t, 0.02);
+        dry.gain.setTargetAtTime(Math.cos(mix * Math.PI * 0.5), t, 0.02);
+        phaseWet.gain.setTargetAtTime(wet * 0.5, t, 0.02);
+        flangerWet.gain.setTargetAtTime(wet * 0.5, t, 0.02);
+      };
+      apply(values);
+      lfo.start();
+
+      return {
+        input,
+        output,
+        apply,
+        dispose() { lfo.stop(); }
+      };
+    }
   }
 };
 
@@ -224,7 +400,7 @@ window.createPlayerFX = function createPlayerFX(audio) {
         ctx = new AudioCtx();
         source = ctx.createMediaElementSource(audio);
         modules.forEach((mod) => {
-          if (!mod.dsp) mod.dsp = MODULE_DEFS[mod.type].create(ctx, mod.values);
+          if (!mod.dsp) mod.dsp = MODULE_DEFS[mod.type].create(ctx, mod.values, audio);
         });
         rebuildChain();
       } catch {
@@ -435,7 +611,7 @@ window.createPlayerFX = function createPlayerFX(audio) {
       type,
       bypassed: false,
       values,
-      dsp: audioCtx ? def.create(audioCtx, values) : null,
+      dsp: audioCtx ? def.create(audioCtx, values, audio) : null,
       el: null,
     };
 

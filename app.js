@@ -244,6 +244,7 @@ function paintVinyl(el, a) { el.style.setProperty('--label', a.label); el.style.
 /* ---------------------------------------------------------
    DOM
    --------------------------------------------------------- */
+const topbar = $('.topbar');
 const shelfEl = $('#shelf'), deckEl = $('#deck'), turntable = $('#turntable');
 const arm = $('#arm'), armBase = $('#armBase'), armRest = $('#armRest');
 const platterWrap = $('#platterWrap'), recordSlot = $('#recordSlot'), platterRecord = $('#platterRecord');
@@ -586,9 +587,16 @@ function showUI(text, cancel = true) {
   heroUI.classList.add('is-visible');
 }
 const hideUI = () => heroUI.classList.remove('is-visible');
-function openOverlay() { overlay.classList.add('is-active'); overlay.setAttribute('aria-hidden', 'false'); }
+function openOverlay() {
+  overlay.classList.add('is-active');
+  overlay.setAttribute('aria-hidden', 'false');
+  topbar.classList.add('is-overlay-active');
+  topbar.inert = true;
+}
 function closeOverlay() {
   overlay.classList.remove('is-active'); overlay.setAttribute('aria-hidden', 'true');
+  topbar.classList.remove('is-overlay-active');
+  topbar.inert = false;
   hero.style.transform = ''; backdrop.style.opacity = ''; hideUI();
 }
 overlay.addEventListener('wheel', e => e.preventDefault(), { passive: false });
@@ -776,6 +784,7 @@ if (btnPreview) {
     if (isPreviewBlocked()) return;
     previewEnabled = !previewEnabled;
     updatePreviewButton();
+    window.playFocusSound(previewEnabled ? 1 : 0.8);
     if (previewEnabled) ensurePreviewAudioGraph();
     syncPreview();
   });

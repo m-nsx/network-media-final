@@ -295,6 +295,9 @@ nav {
     top: 0;
     z-index: 10;
 }
+.topbar.is-overlay-active {
+    z-index: 110;
+}
 
 .topbar-left,
 .topbar-right {

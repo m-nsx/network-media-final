@@ -46,7 +46,7 @@
     function updateToggleText(enabled) {
         const toggles = document.querySelectorAll('.high-contrast-toggle');
         toggles.forEach(toggle => {
-            toggle.textContent = enabled ? 'Normal Mode' : 'High Contrast Mode';
+            toggle.textContent = enabled ? 'Standard Contrast Mode' : 'High Contrast Mode';
             toggle.setAttribute('aria-pressed', enabled ? 'true' : 'false');
         });
     }
