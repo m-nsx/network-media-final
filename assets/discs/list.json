@@ -4,20 +4,20 @@
     "title": "Forsaken",
     "artist": "MNSX",
     "file": "forsaken.mp3",
-    "art": "../img/exp_cover.png"
+    "cover": "../img/exp_cover.png"
   },
   {
     "id": "disc-002",
     "title": "Memory Leak",
     "artist": "MNSX",
     "file": "memory_leak.mp3",
-    "art": "../img/exp_cover.png"
+    "cover": "../img/exp_cover.png"
   },
   {
     "id": "disc-003",
     "title": "Microtonal Exercise",
     "artist": "MNSX",
     "file": "microtonal_exercise.mp3",
-    "art": "../img/exp_cover.png"
+    "cover": "../img/exp_cover.png"
   }
 ]
