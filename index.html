@@ -1,0 +1,794 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>mnsx</title>
+    <link rel="stylesheet" href="styles.css">
+    <script src="high-contrast.js"></script>
+    <script>document.documentElement.classList.add('is-loading');</script>
+        <script>
+            (function(){
+                try{
+                    const p = location.pathname || '/';
+                    const isRoot = p === '/' || p.endsWith('/index.html');
+                    if(isRoot && !localStorage.getItem('mnsx_seen_landing')){
+                        localStorage.setItem('mnsx_seen_landing', '1');
+                        location.href = 'landing.html';
+                    }
+                }catch(e){
+                    console.error('Error during landing page redirect:', e);
+                }
+            })();
+        </script>
+    <style>
+        .contact-title {
+            font-family: var(--font-akira);
+            font-size: 3.2rem;
+            margin-top: 24px;
+            color: var(--secondary-color);
+            text-align: center;
+            display: inline-block;
+        }
+
+        .contact-sub {
+            color: var(--accent-color);
+            margin-top: 6px;
+            margin-bottom: 18px;
+            font-family: var(--font-akira);
+            text-align: center;
+        }
+
+        .content { text-align: center; }
+
+        .contact-text { 
+            color: var(--secondary-color);
+            line-height: 1.6;
+            text-align: center;
+        }
+
+        /* Social buttons layout */
+        .socials-outer {
+            display:flex;
+            justify-content:center;
+            margin-top: 24px;
+            padding: 0 12px;
+        }
+
+        .socials-box {
+            padding:20px;
+            background-color: var(--secondary-color);
+            border-radius:12px;
+            display:flex;
+            gap:18px;
+            align-items:center;
+            justify-content:center;
+            flex-wrap:wrap;
+            width: auto;
+            max-width: 100%;
+        }
+
+        .social-btn {
+            position: relative;
+            z-index: 1;
+            width: 84px;
+            height: 84px;
+            display:inline-flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 12px;
+            background: transparent;
+            text-decoration: none;
+            transition: transform 180ms ease;
+            overflow: hidden;
+            flex: 0 0 84px;
+        }
+
+        .social-btn::before{
+            content: "";
+            position: absolute;
+            inset: 0;
+            z-index: 0;
+            border-radius: inherit;
+            background: var(--social-hover, rgba(255,255,255,0.02));
+            opacity: 0;
+            transition: opacity 200ms ease;
+        }
+
+        .social-btn:hover{ transform: translateY(-2px); }
+
+        .social-linktree { --social-hover: #00c86b; }
+        .social-instagram { --social-hover: linear-gradient(135deg,#f58529 0%,#dd2a7b 50%,#515bd4 100%); }
+        .social-bandcamp { --social-hover: #19819c; }
+        .social-soundcloud { --social-hover: #ff5500; }
+        .social-spotify { --social-hover: #1db954; }
+        .social-deezer { --social-hover: #a238ff; }
+        .social-ytm { --social-hover: #ff0000; }
+
+        .social-btn img{
+            position: relative;
+            z-index: 2;
+            width:48px;
+            height:48px;
+            object-fit:contain;
+            display:block;
+            transition: transform 200ms ease, filter 200ms ease;
+        }
+
+        .social-btn:hover::before {
+            opacity: 1;
+        }
+
+        .mail-wrapper {
+            margin-top: 18px;
+            display: flex;
+            justify-content: center;
+            padding: 0 12px;
+        }
+
+        .mail-link {
+            position: relative;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 12px;
+            padding: 12px 18px;
+            border-radius: 12px;
+            background-color: var(--secondary-color);
+            color: var(--primary-color);
+            text-decoration: none;
+            font-family: var(--font-akira);
+            box-shadow: 0 8px 18px rgba(0,0,0,0.18);
+            transition: transform 160ms ease, opacity 200ms ease;
+            overflow: hidden;
+            max-width: 100%;
+            cursor: pointer;
+            text-align: center;
+            height: 48px;
+        }
+
+        .mail-link::before{
+            content: "";
+            position: absolute;
+            inset: 0;
+            z-index: 0;
+            border-radius: inherit;
+            background:
+                radial-gradient(circle at 30% 30%, rgba(255,64,64,0.24), rgba(255,64,64,0) 30%),
+                radial-gradient(circle at 70% 70%, rgba(193,193,189,0.16), rgba(193,193,189,0) 35%),
+                linear-gradient(180deg, rgba(43,43,43,0.16) 0%, rgba(158,157,153,0.02) 55%);
+            opacity: 0;
+            transition: opacity 280ms ease;
+        }
+
+        .mail-link:hover::before { opacity: 1; }
+
+        .mail-text{ z-index: 1; font-size: 1rem; color: var(--primary-color); }
+
+            @media (max-width: 1200px) {
+                .contact-title { font-size: clamp(2rem, 8vw, 5rem); margin-top: clamp(2rem, 10vw, 9rem); }
+                .contact-sub { font-size: clamp(1rem, 3vw, 1.6rem); }
+                .socials-outer { width: 100%; margin-left: auto; margin-right: auto; }
+                .socials-box { width: 100%; gap: clamp(0.75rem, 3vw, 1.5rem); padding: clamp(1rem, 4vw, 1.5rem); }
+                .social-btn { width: clamp(3.5rem, 18vw, 9rem); height: clamp(3.5rem, 18vw, 9rem); flex: 0 0 clamp(3.5rem, 18vw, 9rem); border-radius: clamp(0.5rem, 2vw, 1.875rem); }
+                .social-btn img { width: clamp(2rem, 10vw, 4.5rem); height: clamp(2rem, 10vw, 4.5rem); }
+                .mail-wrapper { width: 100%; margin-left: auto; margin-right: auto; }
+                .mail-link { width: 90%; height: auto; padding: clamp(0.75rem, 3vw, 1rem) clamp(1rem, 4vw, 1.25rem); }
+                .mail-text { font-size: clamp(0.6rem, 3vw, 2rem); }
+                .audio-card { width: 90%; }
+                .btitle { font-size: 1em; }
+            }
+
+    </style>
+</head>
+
+<body>
+
+    <header class="topbar">
+        <div class="topbar-left">
+            <a class="brand" href="index.html">
+                <!-- <img src="assets/img/icon.png" alt="mnsx logo" class="brand-logo"> -->
+                <h1 class="brand-title">MNSX</h1>
+            </a>
+        </div>
+        <div class="topbar-right">
+            <a class="menu-toggle" aria-label="Open navigation" aria-expanded="false" aria-controls="primaryNav">MENU</a>
+            <nav>
+                <ul id="primaryNav" class="nav-list">
+                    <li><a href="index.html">Home</a></li>
+                    <li><a href="about.html">About</a></li>
+                    <li><a href="projects.html">Projects</a></li>
+                    <li><a href="contact.html">Contact</a></li>
+                </ul>
+            </nav>
+        </div>
+    </header>
+
+    <main class = "content">
+
+        <div class="gtiles">
+
+            <section class="tline">
+
+                <article class="tile">
+                    <a class="tile-link" href="https://ditto.fm/silk_3d647df2" target="_blank">
+                        <div class="tile-content">
+                            <div class="tile-text">
+                                <h2 class="tile-title">NEW SINGLE</h2>
+                                <p class="tile-subtitle">out now</p>
+                            </div>
+                            <div class="tile-bottom">
+                                <div class="tile-bottom-text" style = "width: 50%;">
+                                    <p class="tile-description"><italic>listen on all platforms</italic></p>
+                                </div>
+                                <div class="tile-bottom-image" style = "width: 50%;">
+                                    <img src="assets/img/silk_cover.png" alt="silk out now" class="tile-cover" style="border: white 10px solid;">
+                                </div>
+                            </div>
+                        </div>
+                    </a>
+                </article>
+
+                <article class="tile">
+                    <a class="tile-link" href="https://open.spotify.com/intl-fr/album/21mi9CoYyLCoSvYnlicFKI?si=v3Yp6kiuRke74l12DyOQwg" target="_blank">
+                        <div class="tile-content">
+                            <div class="tile-text">
+                                <h2 class="tile-title">ORIGINAL CREATIONS & ELECTRONIC EXPLORATION</h2>
+                                <p class="tile-subtitle">DISCOVER NEW NOISES *</p>
+                            </div>
+                            <div class="tile-bottom">
+                                <div class="tile-bottom-text" style = "width: 50%;">
+                                    <p class="tile-description">AMBIENT - ELECTRONIC</p>
+                                </div>
+                                <div class="tile-bottom-image" style = "width: 50%;">
+                                    <img src="assets/img/exp_cover.png" alt="experiments vol. I album cover art" class="tile-cover" style="border: white 10px solid;">
+                                </div>
+                            </div>
+                        </div>
+                    </a>
+                </article>
+
+            </section>
+
+            <section class="tline">
+
+                <article class="tile">
+                    <a class="tile-link" href="https://mnsx.bandcamp.com/track/the-eerie-atmosphere-makes-me-feel-weird" target="_blank">
+                        <div class="tile-content">
+                            <div class="tile-text">
+                                <h2 class="tile-title">LISTEN TO THE DEEP SOUNDS FROM THE FOREST</h2>
+                                <p class="tile-subtitle">for audio use</p>
+                            </div>
+                            <div class="tile-bottom">
+                                <div class="tile-bottom-text" style = "width: 50%;">
+                                    <p class="tile-description">AMBIENT - EXPERIMENTAL</p>
+                                </div>
+                                <div class="tile-bottom-image" style = "width: 50%;">
+                                    <img src="assets/img/eer_cover.png" alt="eerie atmosphere album cover art" class="tile-cover" style="border: white 10px solid;">
+                                </div>
+                            </div>
+                        </div>
+                    </a>
+                </article>
+
+                <!-- <article class="tile">
+                    <a class="tile-link" href="https://mnsx.bandcamp.com/track/evanescence" target="_blank">
+                    <div class="tile-content">
+                        <div class="tile-text">
+                            <h2 class="tile-title">FADING AWAY</h2>
+                        </div>
+                        <div class="tile-bottom">
+                            <div class="tile-bottom-text" style = "width: 50%;">
+                                <p class="tile-description">ORCHESTRAL</p>
+                            </div>
+                            <div class="tile-bottom-image" style = "width: 50%;">
+                                <img src="assets/img/eva_cover.png" alt="evanescence album cover art" class="tile-cover" style="border: white 10px solid;">
+                            </div>
+                        </div>
+                    </div>
+                    </a>
+                </article> -->
+
+                <article class="tile">
+                    <a class="tile-link" href="contact.html">
+                        <h2 class="tile-title">
+                            A SUGGESTION ?
+                            <br>
+                            A REQUEST ?
+                            <br>
+                            JUST WANT TO CHAT ?
+                        </h2>
+                        <p class="tile-description accent">
+                            Feel free to contact me !
+                        </p>
+                    </a>
+                </article>
+
+                <article class="tile">
+                    <a class="tile-link" href="https://on.soundcloud.com/4VomxyBsa8i7Gs7uCJ" target="_blank">
+                        <div class="tile-content">
+                            <div class="tile-text">
+                                <h2 class="tile-title">R SONGS</h2>
+                            </div>
+                            <div class="tile-bottom">
+                                <div class="tile-bottom-text" style = "width: 50%;">
+                                    <p class="tile-description">EXPERIMENTAL</p>
+                                </div>
+                                <div class="tile-bottom-image" style = "width: 50%;">
+                                    <img src="assets/img/rcover.png" alt="random stuff album cover art" class="tile-cover" style="border: white 10px solid;">
+                                </div>
+                            </div>
+                        </div>
+                    </a>
+                </article>
+
+            </section>
+
+        </div>
+
+        <div class="fblock" style="background-color: var(--primary-color);">
+            <div class="bbanner">
+                <img src="assets/img/banner.png" alt="moi ?">
+            </div>
+            <div class="btextbox">
+
+                <div class="btitle" style="color: var(--secondary-color); font-family: var(--font-stretchpro);">
+                    LASTEST RELEASE
+                </div>
+
+                <div class="bsubtitle" style="color: var(--secondary-color); font-family: var(--font-stretchpro); font-style: italic;">
+                    LISTEN NOW ON SPOTIFY & MANY MORE
+                </div>
+
+                <div class="socials-outer">
+                    <div id="socialsBox" class="socials-box">
+                        <a class="social-btn social-deezer" href="https://link.deezer.com/s/32hjblM5Z4aoTQTDuLfum" target="_blank" rel="noopener noreferrer">
+                            <img src="assets/img/deezer.png" alt="deezer logo">
+                        </a>
+                        <a class="social-btn social-spotify" href="https://open.spotify.com/intl-fr/artist/0z4MOa1IvJQ09ilXmFb5zp?si=79350763564b48e1" target="_blank" rel="noopener noreferrer">
+                            <img src="assets/img/spotify.png" alt="spotify logo">
+                        </a>
+                        <a class="social-btn social-bandcamp" href="https://mnsx.bandcamp.com/" target="_blank" rel="noopener noreferrer">
+                            <img src="assets/img/bandcamp.png" alt="bandcamp logo">
+                        </a>
+                        <a class="social-btn social-soundcloud" href="https://soundcloud.com/mnsxcreator" target="_blank" rel="noopener noreferrer">
+                            <img src="assets/img/soundcloud.png" alt="soundcloud logo">
+                        </a>
+                        <a class="social-btn social-ytm" href="https://music.youtube.com/playlist?list=OLAK5uy_lxNIhzpxzE0QGkSniDyMjZOmEL35i_cj0&si=04YeYacubbZR3drS" target="_blank" rel="noopener noreferrer">
+                            <img src="assets/img/ytm.png" alt="ytm logo">
+                        </a>
+                    </div>
+                </div>
+
+                <div class="bdesctext" style="color: var(--secondary-color); margin-top: 20px; font-size: 0.8em; font-style: italic;">
+                    * Experiments Vol. I - 2025
+                </div>
+
+            </div>
+        </div>
+
+        <div class="mblock" style="background-color: var(--accent-color);">
+            <div class="btextbox">
+
+                <div class="btitle">
+                    SELECTED SAMPLES 🎧
+                </div>
+
+                <div class="audio-card">
+                    <div class="audio-header">
+                        <p class="audio-title">Memory Leak</p>
+                        <div class="audio-time">0:00 / 0:00</div>
+                    </div>
+                    <div class="audio-controls">
+                        <button class="audio-play" aria-label="Play sample">
+                            <span class="audio-icon play">▶</span>
+                            <span class="audio-icon pause">⏸</span>
+                        </button>
+                        <div class="audio-progress" aria-label="Seek within sample">
+                            <div class="audio-progress-fill"></div>
+                            <div class="audio-progress-handle"></div>
+                        </div>
+                    </div>
+                    <audio preload="metadata">
+                        <source src="assets/sounds/memory_leak_demo.mp3" type="audio/mpeg">
+                        Your browser does not support the audio element.
+                    </audio>
+                </div>
+
+                <div class="audio-card">
+                    <div class="audio-header">
+                        <p class="audio-title">Forsaken</p>
+                        <div class="audio-time">0:00 / 0:00</div>
+                    </div>
+                    <div class="audio-controls">
+                        <button class="audio-play" aria-label="Play sample">
+                            <span class="audio-icon play">▶</span>
+                            <span class="audio-icon pause">⏸</span>
+                        </button>
+                        <div class="audio-progress" aria-label="Seek within sample">
+                            <div class="audio-progress-fill"></div>
+                            <div class="audio-progress-handle"></div>
+                        </div>
+                    </div>
+                    <audio preload="metadata">
+                        <source src="assets/sounds/forsaken_demo.mp3" type="audio/mpeg">
+                        Your browser does not support the audio element.
+                    </audio>
+                </div>
+
+                <div class="audio-card">
+                    <div class="audio-header">
+                        <p class="audio-title">Textures</p>
+                        <div class="audio-time">0:00 / 0:00</div>
+                    </div>
+                    <div class="audio-controls">
+                        <button class="audio-play" aria-label="Play sample">
+                            <span class="audio-icon play">▶</span>
+                            <span class="audio-icon pause">⏸</span>
+                        </button>
+                        <div class="audio-progress" aria-label="Seek within sample">
+                            <div class="audio-progress-fill"></div>
+                            <div class="audio-progress-handle"></div>
+                        </div>
+                    </div>
+                    <audio preload="metadata">
+                        <source src="assets/sounds/textures_demo.mp3" type="audio/mpeg">
+                        Your browser does not support the audio element.
+                    </audio>
+                </div>
+
+                <div class="btitle" style="font-size: 2.2rem; margin-top: 50px; margin-bottom: 16px;">
+                    Interested in more music ?
+                </div>
+
+                <div class="bsubtitle" style="font-size: 1.6rem; font-style: italic;">
+                    Inquiries at
+                </div>
+
+                <div class="mail-wrapper">
+                    <a id="mailLink" class="mail-link" href="mailto:mnsxcontact@gmail.com" aria-label="Send email to mnsxcontact@gmail.com">
+                        <span class="mail-text">mnsxcontact@gmail.com</span>
+                    </a>
+                </div>
+
+            </div>
+        </div>
+
+        <!-- <div class="mblock" style="height: 1000px; background-color: var(--tertiary-color);">
+            <div class="btextbox">
+                <div class="btitle" style="color: var(--accent-color);">
+                    TEST
+                </div>
+            </div>
+        </div> -->
+
+    </main>
+
+    <footer class="footer">
+        <div class="footer-links">
+            <a href="privacy.html">Privacy Policy</a>
+            |
+            <a href="legal.html">Legal Notice</a>
+            |
+            <a href="#" class="high-contrast-toggle" role="button" aria-pressed="false" aria-label="Toggle high contrast mode">High Contrast Mode</a>
+        </div>
+        <p>&copy; 2024 MNSX</p>
+    </footer>
+
+        <script>
+        (function(){
+            const prefersReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+            if(prefersReduced) return;
+
+            // Parameters for smooth scroll
+            const WHEEL_MULTIPLIER = 0.70;
+            const SPRING = 0.78;
+            const DAMPING = 0.52;
+            const MAX_VELOCITY = 80;
+
+            let target = window.scrollY;
+            let current = target;
+            let velocity = 0;
+            let ticking = false;
+
+            const clamp = (v, min, max) => Math.min(Math.max(v, min), max);
+            const maxScroll = () => Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+
+            function step(){
+                const delta = target - current;
+                velocity = clamp((velocity * DAMPING) + (delta * SPRING), -MAX_VELOCITY, MAX_VELOCITY);
+                let next = current + velocity;
+
+                if(delta > 0 && next > target){
+                    next = target;
+                    velocity = 0;
+                } else if(delta < 0 && next < target){
+                    next = target;
+                    velocity = 0;
+                }
+
+                current = next;
+                const clamped = clamp(current, 0, maxScroll());
+                if(Math.abs(target - clamped) < 0.2 && Math.abs(velocity) < 0.2){
+                    current = target = clamped;
+                    window.scrollTo(0, clamped);
+                    ticking = false;
+                    return;
+                }
+                window.scrollTo(0, clamped);
+                requestAnimationFrame(step);
+            }
+
+            function enqueue(){
+                if(!ticking){
+                    ticking = true;
+                    requestAnimationFrame(step);
+                }
+            }
+
+            function onWheel(e){
+                if(e.ctrlKey) return;
+                e.preventDefault();
+                target = clamp(target + (e.deltaY * WHEEL_MULTIPLIER), 0, maxScroll());
+                enqueue();
+            }
+
+            function onKey(e){
+                const base = window.innerHeight * 0.8;
+                const moves = {
+                    ArrowDown: 80,
+                    ArrowUp: -80,
+                    PageDown: base,
+                    PageUp: -base,
+                    Home: -Infinity,
+                    End: Infinity,
+                    ' ': e.shiftKey ? -base : base
+                };
+                const delta = moves[e.key];
+                if(delta === undefined) return;
+                e.preventDefault();
+                if(delta === Infinity) target = maxScroll();
+                else if(delta === -Infinity) target = 0;
+                else target = clamp(target + delta, 0, maxScroll());
+                enqueue();
+            }
+
+            window.addEventListener('wheel', onWheel, { passive: false });
+            window.addEventListener('keydown', onKey, { passive: false });
+            window.addEventListener('resize', () => { target = clamp(target, 0, maxScroll()); });
+        })();
+        </script>
+
+        <script>
+        (function(){
+            const cards = document.querySelectorAll('.audio-card');
+            if(!cards.length) return;
+
+            const fmt = (sec) => {
+                if(!Number.isFinite(sec)) return '0:00';
+                const m = Math.floor(sec/60);
+                const s = Math.floor(sec%60).toString().padStart(2,'0');
+                return `${m}:${s}`;
+            };
+
+            const allAudios = [];
+            const pauseOthers = (active) => {
+                allAudios.forEach(a => {
+                    if(a !== active && !a.paused){
+                        a.pause();
+                        if(a._playBtn) a._playBtn.classList.remove('is-playing');
+                    }
+                });
+            };
+
+            function wire(card){
+                const audio = card.querySelector('audio');
+                const play = card.querySelector('.audio-play');
+                const progress = card.querySelector('.audio-progress');
+                const fill = card.querySelector('.audio-progress-fill');
+                const handle = card.querySelector('.audio-progress-handle');
+                const time = card.querySelector('.audio-time');
+                if(!audio || !play || !progress || !fill || !handle || !time) return;
+
+                allAudios.push(audio);
+                audio._playBtn = play;
+
+                const update = () => {
+                    const dur = audio.duration || 0;
+                    const cur = audio.currentTime || 0;
+                    const pct = dur ? Math.min(cur/dur,1) : 0;
+                    fill.style.width = `${pct*100}%`;
+                    const trackWidth = progress.clientWidth || 1;
+                    handle.style.left = `${pct*trackWidth}px`;
+                    time.textContent = `${fmt(cur)} / ${fmt(dur)}`;
+                };
+
+                const seek = (evt) => {
+                    const rect = progress.getBoundingClientRect();
+                    const x = Math.min(Math.max(evt.clientX - rect.left, 0), rect.width);
+                    const pct = rect.width ? x / rect.width : 0;
+                    if(Number.isFinite(audio.duration)){
+                        audio.currentTime = pct * audio.duration;
+                        update();
+                    }
+                };
+
+                play.addEventListener('click', function(){
+                    if(audio.paused){
+                        pauseOthers(audio);
+                        audio.play();
+                        play.classList.add('is-playing');
+                    } else {
+                        audio.pause();
+                        play.classList.remove('is-playing');
+                    }
+                });
+
+                audio.addEventListener('play', ()=>{ pauseOthers(audio); play.classList.add('is-playing'); });
+                audio.addEventListener('timeupdate', update);
+                audio.addEventListener('loadedmetadata', update);
+                audio.addEventListener('ended', ()=>{ play.classList.remove('is-playing'); update(); });
+
+                progress.addEventListener('click', seek);
+
+                // Drag seek
+                let dragging = false;
+                progress.addEventListener('pointerdown', (e)=>{ dragging = true; seek(e); progress.setPointerCapture(e.pointerId); });
+                progress.addEventListener('pointermove', (e)=>{ if(dragging) seek(e); });
+                progress.addEventListener('pointerup',   (e)=>{ if(dragging){ dragging=false; progress.releasePointerCapture(e.pointerId); }});
+                progress.addEventListener('pointerleave',(e)=>{ if(dragging){ dragging=false; try{ progress.releasePointerCapture(e.pointerId);}catch(_){/*ignore*/} }});
+
+                update();
+            }
+
+            cards.forEach(wire);
+        })();
+        </script>
+    </footer>
+        <script>
+        (function(){
+            const TRANSITION_MS = 360;
+
+            function onReady(){
+                document.documentElement.classList.remove('is-loading');
+                void document.documentElement.offsetWidth;
+                document.documentElement.classList.add('is-loaded');
+            }
+
+            function handleClick(e){
+                if(e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+                const a = e.target.closest('a');
+                if(!a) return;
+                const href = a.getAttribute('href');
+                if(!href) return;
+                if(a.target && a.target !== '' || href.indexOf('mailto:') === 0 || href.indexOf('tel:') === 0) return;
+                if(href.startsWith('http') && new URL(href, location.href).origin !== location.origin) return;
+                if(href.startsWith('#')) return;
+                const targetUrl = new URL(href, location.href).href;
+                if(targetUrl === location.href) return;
+                e.preventDefault();
+                document.documentElement.classList.add('is-exiting');
+                setTimeout(()=> { location.href = targetUrl; }, TRANSITION_MS + 30);
+            }
+
+            if(document.readyState === 'loading'){
+                document.addEventListener('DOMContentLoaded', onReady);
+            } else { onReady(); }
+            document.addEventListener('click', handleClick, true);
+            window.addEventListener('pageshow', function(e){
+                if(e.persisted){
+                    document.documentElement.classList.remove('is-exiting');
+                    document.documentElement.classList.remove('is-loading');
+                    document.documentElement.classList.add('is-loaded');
+                }
+            });
+        })();
+        </script>
+        <script>
+        (function(){
+            const toggle = document.querySelector('.menu-toggle');
+            const nav = document.getElementById('primaryNav');
+            if(!toggle || !nav) return;
+
+            function closeMenu(){
+                nav.classList.remove('is-open');
+                toggle.setAttribute('aria-expanded', 'false');
+            }
+
+            toggle.addEventListener('click', function(){
+                const isOpen = nav.classList.toggle('is-open');
+                toggle.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+            });
+
+            document.addEventListener('click', function(evt){
+                if(!nav.classList.contains('is-open')) return;
+                if(evt.target.closest('.topbar')) return;
+                closeMenu();
+            });
+
+            window.addEventListener('resize', function(){
+                if(window.innerWidth > 1200){
+                    closeMenu();
+                }
+            });
+        })();
+        </script>
+        <script>
+        (function(){
+            const tiles = Array.from(document.querySelectorAll('.gtiles .tile'));
+            if(!tiles.length) return;
+
+            const noHoverMedia = window.matchMedia('(hover: none)');
+            const coarsePointerMedia = window.matchMedia('(pointer: coarse)');
+            let rafId = 0;
+
+            function isMobileScrollHover(){
+                return noHoverMedia.matches || coarsePointerMedia.matches;
+            }
+
+            function clearActiveTile(){
+                tiles.forEach((tile) => tile.classList.remove('is-scroll-hover'));
+            }
+
+            function getVisibilityScore(tile, viewportHeight, viewportWidth){
+                const rect = tile.getBoundingClientRect();
+                const visibleHeight = Math.min(rect.bottom, viewportHeight) - Math.max(rect.top, 0);
+                const visibleWidth = Math.min(rect.right, viewportWidth) - Math.max(rect.left, 0);
+                if(visibleHeight <= 0 || visibleWidth <= 0){
+                    return 0;
+                }
+
+                const visibleArea = visibleHeight * visibleWidth;
+                const totalArea = Math.max(rect.width * rect.height, 1);
+                return visibleArea / totalArea;
+            }
+
+            function applyMostVisibleTileState(){
+                rafId = 0;
+
+                if(!isMobileScrollHover()){
+                    clearActiveTile();
+                    return;
+                }
+
+                const viewportHeight = window.innerHeight || document.documentElement.clientHeight;
+                const viewportWidth = window.innerWidth || document.documentElement.clientWidth;
+                let bestTile = null;
+                let bestScore = 0;
+
+                tiles.forEach((tile) => {
+                    const score = getVisibilityScore(tile, viewportHeight, viewportWidth);
+                    if(score > bestScore){
+                        bestScore = score;
+                        bestTile = tile;
+                    }
+                });
+
+                tiles.forEach((tile) => {
+                    tile.classList.toggle('is-scroll-hover', tile === bestTile && bestScore > 0);
+                });
+            }
+
+            function requestTileUpdate(){
+                if(rafId) return;
+                rafId = window.requestAnimationFrame(applyMostVisibleTileState);
+            }
+
+            window.addEventListener('scroll', requestTileUpdate, { passive: true });
+            window.addEventListener('resize', requestTileUpdate);
+
+            if(typeof noHoverMedia.addEventListener === 'function'){
+                noHoverMedia.addEventListener('change', requestTileUpdate);
+                coarsePointerMedia.addEventListener('change', requestTileUpdate);
+            } else if(typeof noHoverMedia.addListener === 'function'){
+                noHoverMedia.addListener(requestTileUpdate);
+                coarsePointerMedia.addListener(requestTileUpdate);
+            }
+
+            requestTileUpdate();
+        })();
+        </script>
+    <script src="cookie-notice.js"></script>
+</body>
+</html>

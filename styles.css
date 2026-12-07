@@ -1,0 +1,1112 @@
+:root{
+    --primary-color: #9e9d99;
+    --secondary-color: #2b2b2b;
+    --tertiary-color: #c1c1bd;
+    --accent-color: #ff4040;
+    --font-akira: 'Akira', sans-serif;
+    --font-niely: 'nNiely', sans-serif;
+    --font-stretchpro: 'StretchPro', sans-serif;
+    --font-primetime: 'Primetime', sans-serif;
+    --font-proelium: 'Proelium', sans-serif;
+    --font-summerdreamsans: 'SummerDreamSans', sans-serif;
+    --font-cafe: 'cafe', sans-serif;
+    --font-size-base: clamp(14px, 2vw, 18px);
+    --spacing-unit: clamp(6px, 1vw, 10px);
+    --font-default: 'Impact', sans-serif;
+    --tile-bg: var(--tertiary-color);
+    --tile-hover-bg: var(--secondary-color);
+    --tile-transition: 500ms;
+    --stacked-offset: 9rem;
+    --content-padding: clamp(0.75rem, 3vw, 1.5rem);
+}
+
+/* High contrast mode colors */
+html.high-contrast {
+    --primary-color: #ffffff;
+    --secondary-color: #000000;
+    --tertiary-color: #888888;
+    --accent-color: #ffff00;
+    --tile-bg: #ffffff;
+    --tile-hover-bg: #000000;
+}
+
+/* High contrast specific adjustments for better accessibility */
+html.high-contrast body {
+    background-color: #000000;
+}
+
+html.high-contrast .topbar {
+    background-color: #000000;
+    color: #ffffff;
+    border-bottom: 3px solid #ffffff;
+}
+
+html.high-contrast .footer {
+    background-color: #000000;
+    color: #ffffff;
+    border-top: 3px solid #ffffff;
+}
+
+html.high-contrast .tile {
+    border: 3px solid #ffffff;
+    background-color: #000000;
+}
+
+html.high-contrast .tile .tile-title,
+html.high-contrast .tile .tile-subtitle,
+html.high-contrast .tile .tile-description {
+    color: #ffffff;
+}
+
+html.high-contrast .tile:hover .tile-subtitle,
+html.high-contrast .tile:focus-within .tile-subtitle,
+html.high-contrast .tile.is-scroll-hover .tile-subtitle,
+html.high-contrast .tile:hover .tile-description,
+html.high-contrast .tile:focus-within .tile-description,
+html.high-contrast .tile.is-scroll-hover .tile-description,
+html.high-contrast .tile:hover .tile-title,
+html.high-contrast .tile:focus-within .tile-title,
+html.high-contrast .tile.is-scroll-hover .tile-title {
+    color: #ffff00;
+}
+
+html.high-contrast .tile:hover,
+html.high-contrast .tile:focus-within,
+html.high-contrast .tile.is-scroll-hover {
+    background-color: #000000;
+    color: #000000;
+}
+
+html.high-contrast .socials-box {
+    background-color: #ffffff;
+    border: 3px solid #000000;
+}
+
+html.high-contrast .social-btn {
+    border: 2px solid #000000;
+}
+
+html.high-contrast .social-btn:hover {
+    background-color: #ffff00;
+    border-color: #000000;
+}
+
+html.high-contrast .mail-link {
+    background-color: #000000;
+    color: #ffffff;
+    border: 3px solid #000000;
+}
+
+html.high-contrast .mail-link:hover {
+    background-color: #ffff00;
+    color: #000000;
+}
+
+html.high-contrast .audio-card {
+    border: 3px solid #ffffff;
+    background-color: #000000;
+}
+
+html.high-contrast .audio-progress {
+    background-color: #ffffff;
+    border: 2px solid #ffffff;
+}
+
+html.high-contrast .audio-progress-fill {
+    background-color: #000000;
+}
+
+html.high-contrast .nav-list a:hover,
+html.high-contrast .footer a:hover {
+    color: #ffff00;
+    text-decoration: underline;
+}
+
+/* Ensure images remain visible in high contrast */
+html.high-contrast img {
+    border: 2px solid #ffffff;
+    background-color: #ffffff;
+}
+
+html.high-contrast .brand-title:hover {
+    color: #ffff00;
+}
+
+/* High contrast toggle button style in footer */
+.high-contrast-toggle {
+    cursor: pointer;
+    transition: color 0.3s ease;
+}
+
+.high-contrast-toggle:hover {
+    color: var(--accent-color);
+}
+
+html.high-contrast .high-contrast-toggle:hover {
+    color: #ffff00;
+    text-decoration: underline;
+}
+
+html.high-contrast .about-text,
+html.high-contrast .about-title,
+html.high-contrast .about-subtitle,
+html.high-contrast .about-cta {
+    color: #ffffff;
+}
+
+html.high-contrast .about-cta:hover {
+    color: #ffff00;
+    text-decoration: underline;
+}
+
+html.high-contrast .projects-title {
+    color: #ffffff;
+}
+
+html.high-contrast .contact-title {
+    color: #ffffff;
+}
+
+html.high-contrast .h1, .h2, .h3 {
+    color: #ffffff;
+}
+
+html.high-contrast .p {
+    color: #ffffff;
+}
+
+/* High contrast styles for mobile menu */
+html.high-contrast .menu-toggle {
+    background-color: #000000;
+    color: #ffffff;
+    border: 2px solid #ffffff;
+}
+
+html.high-contrast .menu-toggle:hover {
+    background-color: #ffff00;
+    color: #000000;
+    border-color: #ffffff;
+}
+
+html.high-contrast .nav-list {
+    background-color: #000000;
+    border: 3px solid #ffffff;
+}
+
+html.high-contrast .nav-list a {
+    color: #ffffff;
+}
+
+html.high-contrast .nav-list a:hover {
+    color: #ffff00;
+    text-decoration: underline;
+}
+
+@font-face {
+    font-family: 'nNiely';
+    src: url('assets/fonts/nNiely/nNiely.ttf') format('truetype');
+    font-weight: normal;
+    font-style: normal;
+    font-display: swap;
+}
+
+@font-face {
+    font-family: 'Akira';
+    src: url("assets/fonts/akira/Akira Expanded Demo.woff2") format('woff2');
+    font-weight: normal;
+    font-style: normal;
+    font-display: swap;
+}
+
+@font-face {
+    font-family: 'StretchPro';
+    src: url("assets/fonts/StretchPro/StretchPro.woff2") format('woff2');
+    font-weight: normal;
+    font-style: normal;
+    font-display: swap;
+}
+
+@font-face {
+    font-family: 'Primetime';
+    src: url("assets/fonts/primetime/primetime.woff2") format('woff2');
+    font-weight: normal;
+    font-style: normal;
+    font-display: swap;
+}
+
+@font-face {
+    font-family: 'Proelium';
+    src: url("assets/fonts/proelium/GTProelium.woff2") format('woff2');
+    font-weight: normal;
+    font-style: normal;
+    font-display: swap;
+}
+
+@font-face {
+    font-family: 'SummerDreamSans';
+    src: url("assets/fonts/SummerDreamSans/SummerDreamSans.woff2") format('woff2');
+    font-weight: normal;
+    font-style: normal;
+    font-display: swap;
+}
+
+@font-face {
+    font-family: 'cafe';
+    src: url("assets/fonts/cafe/Louis\ George\ Cafe.woff2") format('woff2');
+    font-weight: normal;
+    font-style: normal;
+    font-display: swap;
+}
+
+
+
+html {
+    height: 100%;
+    scroll-behavior: smooth;
+}
+
+body {
+    background-color: var(--primary-color);
+    color: var(--secondary-color);
+    font-family: var(--font-akira);
+    font-size: var(--font-size-base);
+    margin: 0;
+    padding: 0;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+}
+
+nav {
+    margin: 0;
+    padding: 0;
+}
+
+.topbar {
+    background-color: var(--secondary-color);
+    color: var(--primary-color);
+    /* padding: clamp(0.75rem, 2vw, 1.875rem); */
+    height: auto;
+    min-height: clamp(3.5rem, 8vw, 6.25rem);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    position: sticky;
+    top: 0;
+    z-index: 10;
+}
+
+.topbar-left,
+.topbar-right {
+    display: flex;
+    align-items: center;
+}
+
+.brand {
+    display: flex;
+    align-items: center;
+    text-decoration: none;
+    color: inherit;
+}
+
+.brand-logo {
+    height: 80px;
+    margin-right: 20px;
+}
+
+.brand-title {
+    font-family: var(--font-akira);
+    font-size: clamp(1.25rem, 4vw, 2.5rem);
+    transition: color 0.18s ease;
+    margin-left: 26px;
+}
+
+.brand-title:hover {
+    color: var(--accent-color);
+}
+
+.nav-list {
+    list-style: none;
+    display: flex;
+    gap: 20px;
+    padding: 5px;
+    align-items: center;
+    margin-right: 2rem;
+}
+
+.nav-list a {
+    font-family: var(--font-akira);
+    font-style: italic;
+    color: var(--primary-color);
+    text-decoration: none;
+    font-size: clamp(1.1rem, 3vw, 2.5rem);
+    transition: color 0.18s ease, opacity 0.18s ease;
+}
+
+.nav-list a:visited,
+.nav-list a:active {
+    color: var(--primary-color);
+}
+
+.nav-list a:hover {
+    color: var(--accent-color);
+}
+
+.nav-list a.focus {
+    color: var(--tertiary-color);
+}
+
+.menu-toggle {
+    display: none;
+    margin-right: clamp(0.5rem, 1vw, 0.625rem);
+    border-radius: 0.75rem;
+    padding: clamp(0.4rem, 1.5vw, 0.75rem) clamp(0.6rem, 2vw, 1.125rem);
+    color: var(--primary-color);
+    font-family: var(--font-akira);
+    font-size: clamp(0.9rem, 2.5vw, 1.5rem);
+    letter-spacing: 0.08em;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: background-color 0.2s ease, border-color 0.2s ease;
+}
+
+.menu-toggle:hover {
+    background: rgba(255,255,255,0.12);
+    border-color: rgba(255,255,255,0.35);
+}
+
+.menu-bar { display: none; }
+
+/* Tablet breakpoint */
+@media (max-width: 1200px) {
+    .menu-toggle {
+        display: inline-flex;
+    }
+
+    .nav-list {
+        position: absolute;
+        left: 5%;
+        top: clamp(4rem, 12vw, 9.375rem);
+        background: rgba(43,43,43,0.96);
+        border: 1px solid rgba(255,255,255,0.12);
+        border-radius: 0.875rem;
+        box-shadow: 0 0.75rem 1.875rem rgba(0,0,0,0.28);
+        flex-direction: column;
+        align-items: center;
+        gap: clamp(0.75rem, 2vw, 1rem);
+        padding: clamp(1rem, 3vw, 1.25rem);
+        min-width: 88%;
+        font-size: clamp(1rem, 3vw, 2rem);
+        opacity: 0;
+        transform: translateY(-0.875rem);
+        pointer-events: none;
+        visibility: hidden;
+        transition: transform 220ms ease, opacity 220ms ease, visibility 0s linear 220ms;
+    }
+
+    .nav-list.is-open {
+        opacity: 1;
+        transform: translateY(0);
+        pointer-events: auto;
+        visibility: visible;
+        transition: transform 220ms ease, opacity 220ms ease;
+    }
+
+    .nav-list li {
+        opacity: 0;
+        transform: translateY(-0.625rem);
+        transition: transform 240ms ease, opacity 240ms ease;
+    }
+
+    .nav-list.is-open li {
+        opacity: 1;
+        transform: translateY(0);
+    }
+
+    .nav-list.is-open li:nth-child(1) { transition-delay: 40ms; }
+    .nav-list.is-open li:nth-child(2) { transition-delay: 80ms; }
+    .nav-list.is-open li:nth-child(3) { transition-delay: 120ms; }
+    .nav-list.is-open li:nth-child(4) { transition-delay: 160ms; }
+
+    .nav-list a {
+        font-size: clamp(1rem, 3vw, 1.6rem);
+    }
+}
+
+/* Large tablet / small laptop */
+@media (max-width: 992px) {
+    .tiles, .tline { --cols: 1; }
+    .tiles .tile, .tline .tile {
+        flex: 0 0 100%;
+        max-width: 100%;
+    }
+}
+
+/* Small tablet */
+@media (max-width: 768px) {
+    .tiles, .tline { --cols: 1; }
+    .tiles .tile, .tline .tile {
+        flex: 0 0 100%;
+        max-width: 100%;
+    }
+    
+    .tile-title { font-size: clamp(1.4rem, 5vw, 2.2rem); }
+    .tile-subtitle { font-size: clamp(0.9rem, 2.5vw, 1.1rem); }
+    .tile-description { font-size: clamp(1rem, 3vw, 1.3rem); }
+}
+
+/* Phone */
+@media (max-width: 480px) {
+    .tiles, .tline { --cols: 1; }
+    .tiles .tile, .tline .tile {
+        flex: 0 0 100%;
+        max-width: 100%;
+    }
+    
+    .nav-list {
+        left: 2.5%;
+        min-width: 95%;
+        padding: clamp(0.75rem, 4vw, 1rem);
+    }
+    
+    .tile {
+        padding: clamp(0.75rem, 4vw, 1.25rem);
+    }
+    
+    .tile-title { font-size: clamp(1.2rem, 5vw, 1.8rem); }
+}
+
+.gtiles {
+    margin-bottom: 20px;
+}
+
+.tiles, .tline {
+    /* Use Flexbox so tiles in a row always fill the full width and
+       grow equally; --cols controls the target items per row. */
+    --cols: 3; /* default columns; override on .tiles or :root as needed */
+    --gap: clamp(0.75rem, 2vw, 1.25rem);
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--gap);
+    padding-left: var(--content-padding);
+    padding-right: var(--content-padding);
+    padding-top: var(--content-padding);
+    align-items: stretch; /* ensure items stretch to the row height */
+}
+
+.tiles .tile, .tline .tile {
+    display: flex;
+    flex-direction: column;
+    align-self: stretch; /* stretch to match the tallest item in the row */
+    min-height: 0; /* allow flex children to shrink properly */
+    /* flex-basis calculation: subtract gaps across the row so items fill 100% */
+    flex: 1 1 calc((100% - (var(--cols) - 1) * var(--gap)) / var(--cols));
+}
+
+/* Note: tile columns handled in breakpoints above */
+
+/* Fallback classes (use these if the flex/calc approach fails on the host)
+   Add one of these classes to the `.tiles` element: `cols-2`, `cols-3`, `cols-4` */
+.tiles.cols-1 .tile {
+    flex: none;
+    width: 100%;
+    margin-bottom: var(--gap);
+}
+.tiles.cols-2 .tile {
+    flex: none;
+    width: calc((100% - var(--gap)) / 2);
+    margin-right: var(--gap);
+    margin-bottom: var(--gap);
+}
+.tiles.cols-2 .tile:nth-child(2n) {
+    margin-right: 0;
+}
+.tiles.cols-3 .tile {
+    flex: none;
+    width: calc((100% - 2 * var(--gap)) / 3);
+    margin-right: var(--gap);
+    margin-bottom: var(--gap);
+}
+.tiles.cols-3 .tile:nth-child(3n) {
+    margin-right: 0;
+}
+.tiles.cols-4 .tile {
+    flex: none;
+    width: calc((100% - 3 * var(--gap)) / 4);
+    margin-right: var(--gap);
+    margin-bottom: var(--gap);
+}
+.tiles.cols-4 .tile:nth-child(4n) {
+    margin-right: 0;
+}
+
+.tile {
+    background-color: var(--tile-bg);
+    color: var(--secondary-color);
+    padding: clamp(1rem, 3vw, 1.25rem);
+    box-sizing: border-box;
+    font-family: var(--font-summerdreamsans);
+    margin: 0;
+    vertical-align: top;
+    display: flex;
+    flex-direction: column;
+    gap: clamp(0.75rem, 2vw, 1rem);
+    transition: background-color var(--tile-transition) ease, transform var(--tile-transition) ease;
+    text-align: left;
+}
+
+.tile-content {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    min-height: 0;
+}
+
+/* Make entire tile clickable when wrapped with an anchor */
+.tile > .tile-link {
+    display: flex;
+    flex-direction: column;
+    color: inherit;
+    text-decoration: none;
+    flex: 1 1 auto;
+    min-height: 0;
+}
+
+
+.tile-title {
+    font-size: clamp(1.5rem, 4vw, 2.6rem);
+    margin: 0 0 0.125rem 0;
+    line-height: 1.12;
+}
+
+.tile-subtitle {
+    font-size: clamp(0.9rem, 2vw, 1.2rem);
+    font-family: var(--font-summerdreamsans);
+    margin: 0 0 0.125rem 0;
+    line-height: 1.18;
+    display: block;
+    color: var(--accent-color);
+}
+
+.tile-description {
+    font-size: clamp(1rem, 2.5vw, 1.4rem);
+    font-family: var(--font-cafe);
+    margin: 0;
+    line-height: 1.4;
+    color: var(--secondary-color);
+}
+
+.tile-bottom {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0;
+    margin-top: auto;
+    padding: 0;
+}
+
+.tile-bottom-text {
+    flex: 1 1 auto;
+    align-self: flex-end;
+    margin: 0;
+}
+
+.tile-bottom-image {
+    display: flex;
+    justify-content: flex-end;
+    margin: 0;
+    padding: 0;
+}
+
+.tile-cover {
+    width: 100%;
+    height: auto;
+    object-fit: cover;
+    object-position: center;
+    filter: grayscale(100%);
+    transition: filter var(--tile-transition) ease, transform var(--tile-transition) ease;
+    display: block; /* remove inline-gap so the image hugs its container */
+}
+
+.tile:hover .tile-cover,
+.tile:focus-within .tile-cover,
+.tile.is-scroll-hover .tile-cover {
+    filter: none;
+}
+
+.tile:hover .tile-custom-cover,
+.tile:focus-within .tile-custom-cover,
+.tile.is-scroll-hover .tile-custom-cover {
+    filter: none;
+}
+
+.tile-custom-cover {
+    filter: grayscale(100%);
+    transition: filter var(--tile-transition) ease, transform var(--tile-transition) ease;
+}
+
+/* Hover / focus states for tile: background and text color change */
+.tile:hover,
+.tile:focus-within,
+.tile.is-scroll-hover {
+    background-color: var(--tile-hover-bg);
+    color: #ffffff;
+}
+
+/* Ensure specific text elements that had their own colors override to var(--primary-color) */
+.tile:hover .tile-subtitle,
+.tile:focus-within .tile-subtitle,
+.tile.is-scroll-hover .tile-subtitle,
+.tile:hover .tile-description,
+.tile:focus-within .tile-description,
+.tile.is-scroll-hover .tile-description,
+.tile:hover .tile-bottom-text,
+.tile:focus-within .tile-bottom-text,
+.tile.is-scroll-hover .tile-bottom-text,
+.tile:hover .tile-title,
+.tile:focus-within .tile-title,
+.tile.is-scroll-hover .tile-title {
+    color: var(--primary-color);
+}
+
+.tile:hover .tile-cover .tile-custom-cover,
+.tile:focus-within .tile-cover .tile-custom-cover,
+.tile.is-scroll-hover .tile-cover .tile-custom-cover {
+    filter: none;
+}
+
+/* Hover / focus states for tile */
+.tile:hover,
+.tile:focus-within,
+.tile.is-scroll-hover {
+    background-color: var(--tile-hover-bg);
+    color: var(--primary-color);
+}
+
+/* Keep mobile tile overrides after base tile rules so they win the cascade. */
+@media (max-width: 480px) {
+    .tiles,
+    .tline {
+        --cols: 1;
+    }
+
+    .tiles .tile,
+    .tline .tile,
+    .tiles.cols-1 .tile,
+    .tiles.cols-2 .tile,
+    .tiles.cols-3 .tile,
+    .tiles.cols-4 .tile {
+        flex: 0 0 100%;
+        max-width: 100%;
+        width: 100%;
+        margin-right: 0;
+    }
+}
+
+/* Audio demo player */
+.audio-card {
+    margin: clamp(1rem, 4vw, 2rem) auto 0 auto;
+    padding: clamp(0.75rem, 3vw, 1.25rem);
+    background: var(--secondary-color);
+    width: clamp(280px, 90%, 1200px);
+    max-width: 100%;
+}
+
+.audio-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    color: #ffffff;
+    margin-bottom: 12px;
+}
+
+.audio-title {
+    font-family: var(--font-akira);
+    font-size: clamp(1rem, 3vw, 1.6rem);
+    margin: 0;
+}
+
+.audio-sub {
+    font-family: var(--font-cafe);
+    font-size: 0.95em;
+    color: var(--tertiary-color);
+    margin: 0;
+}
+
+.audio-controls {
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    align-items: center;
+    gap: 14px;
+}
+
+.audio-play {
+    width: 56px;
+    height: 56px;
+    border-radius: 0;
+    border: none;
+    background: #ffffff;
+    color: var(--secondary-color);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: background-color 200ms ease;
+}
+
+.audio-play:hover {
+    background-color: var(--accent-color);
+}
+
+.audio-icon {
+    font-size: 1.3em;
+    line-height: 1;
+}
+
+.audio-icon.pause {
+    display: none;
+}
+
+.audio-play.is-playing .audio-icon.play {
+    display: none;
+}
+
+.audio-play.is-playing .audio-icon.pause {
+    display: inline;
+}
+
+.audio-play.is-playing:hover {
+    background-color: var(--accent-color);
+}
+
+.audio-progress {
+    position: relative;
+    height: 6px;
+    border-radius: 0;
+    background: rgba(255, 255, 255, 0.18);
+    cursor: pointer;
+    overflow: hidden;
+}
+
+.audio-progress-fill {
+    position: absolute;
+    inset: 0;
+    width: 0%;
+    background: var(--primary-color);
+    border-radius: 0;
+    pointer-events: none;
+}
+
+.audio-progress-handle { display: none; }
+
+.audio-time {
+    font-family: var(--font-cafe);
+    font-size: 0.95em;
+    color: #ffffff;
+    min-width: 90px;
+    text-align: right;
+}
+
+/* Utility to force a tile to take a full row (insert a manual line break) */
+.tile.full-row { 
+    /* kept for compatibility: make tile span entire row */
+    flex-basis: 100%;
+}
+
+.tile-break {
+    /* empty element to force a line break between tiles */
+    flex-basis: 100%;
+    height: 0;
+    padding: 0;
+    margin: 0;
+}
+
+.fblock {
+    width: 100%;
+    min-height: auto;
+    height: auto;
+    background-color: var(--primary-color);
+    text-align: center;
+    font-family: var(--font-akira);
+    font-size: clamp(1.25rem, 3vw, 2rem);
+    padding: 0;
+    box-sizing: border-box;
+    overflow: visible;
+}
+
+.mblock {
+    width: 100%;
+    min-height: auto;
+    height: auto;
+    background-color: var(--primary-color);
+    text-align: center;
+    font-family: var(--font-akira);
+    font-size: clamp(1.25rem, 3vw, 2rem);
+    padding: clamp(1.5rem, 5vw, 2.5rem) var(--content-padding);
+    box-sizing: border-box;
+    overflow: visible;
+    position: sticky;
+    top: 0;
+    z-index: 2;
+}
+
+.bbanner {
+    width: 100%;
+    height: auto;
+    margin-bottom: 20px;
+}
+
+.bbanner img {
+    width: 100%;
+    height: auto;
+    display: block;
+    object-fit: cover;
+    border-radius: 0;
+}
+
+.btextbox {
+    padding: clamp(1rem, 4vw, 1.5rem);
+}
+
+/* Classes de texte pour les blocks de types M et B */
+.btitle {
+    font-family: var(--font-akira);
+    font-size: clamp(1.5rem, 5vw, 3rem);
+    margin: 0;
+    padding: 0;
+}
+
+.bsubtitle {
+    font-family: var(--font-summerdreamsans);
+    font-size: clamp(1rem, 3vw, 1.5rem);
+    margin: 0;
+    padding: 0;
+}
+
+.btext {
+    font-family: var(--font-cafe);
+    font-size: 1.2em;
+    margin: 0;
+    padding: 0;
+}
+
+.bdesctext {
+    font-family: var(--font-cafe);
+    font-size: 1em;
+    padding: 0;
+    margin-bottom: 250px;
+}
+
+/* Tablet block adjustments */
+@media (max-width: 1200px) {
+    .fblock,
+    .mblock {
+        padding: clamp(2rem, 6vw, 3rem) clamp(1rem, 4vw, 2rem);
+        text-align: center;
+    }
+
+    .mblock {
+        position: relative;
+        top: auto;
+        z-index: 1;
+    }
+
+    .bbanner {
+        margin-bottom: clamp(0.75rem, 2vw, 1rem);
+    }
+
+    .bbanner img {
+        max-height: none;
+        height: auto;
+        object-fit: cover;
+    }
+
+    .tile-custom-cover {
+        max-height: clamp(10rem, 30vw, 15rem);
+    }
+
+    .bdesctext {
+        margin-bottom: clamp(2rem, 8vw, 3rem);
+    }
+    
+    .socials-outer {
+        width: 100%;
+        padding: 0 clamp(0.5rem, 2vw, 1rem);
+    }
+    
+    .socials-box {
+        width: 100%;
+        padding: clamp(1rem, 3vw, 1.5rem);
+        gap: clamp(0.75rem, 2vw, 1.125rem);
+    }
+}
+
+/* Phone block adjustments */
+@media (max-width: 480px) {
+    .fblock,
+    .mblock {
+        font-size: clamp(1rem, 4vw, 1.5rem);
+        padding: clamp(1.5rem, 6vw, 2.5rem) clamp(0.75rem, 3vw, 1.25rem);
+    }
+    
+    .btextbox {
+        padding: clamp(1rem, 4vw, 1.5rem);
+    }
+    
+    .socials-box {
+        padding: clamp(0.75rem, 3vw, 1rem);
+        gap: clamp(0.5rem, 2vw, 0.75rem);
+    }
+    
+    .social-btn {
+        flex: 0 0 clamp(3rem, 15vw, 4.5rem);
+        width: clamp(3rem, 15vw, 4.5rem);
+        height: clamp(3rem, 15vw, 4.5rem);
+    }
+    
+    .social-btn img {
+        width: clamp(1.75rem, 8vw, 2.5rem);
+        height: clamp(1.75rem, 8vw, 2.5rem);
+    }
+    
+    .audio-header {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 0.5rem;
+    }
+    
+    .audio-time {
+        min-width: auto;
+        text-align: left;
+    }
+    
+    .audio-play {
+        width: clamp(2.5rem, 10vw, 3.5rem);
+        height: clamp(2.5rem, 10vw, 3.5rem);
+    }
+}
+
+/* Optional helper to pin any section (e.g., the tiles wrapper) at the top until the next sticky block takes over. */
+.stacked {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    background-color: inherit;
+}
+
+@media (min-width: 1201px) {
+    .stacked {
+        top: var(--stacked-offset); /* offset for desktop topbar height/padding */
+        scroll-margin-top: var(--stacked-offset);
+    }
+}
+
+.footer {
+    background-color: var(--secondary-color);
+    color: var(--primary-color);
+    padding: clamp(1rem, 3vw, 1.25rem);
+    text-align: center;
+    font-family: var(--font-akira);
+    font-size: clamp(0.75rem, 2vw, 1rem);
+}
+
+/* Footer links: remove default link formatting (underline, blue/purple colors) */
+.footer a,
+.footer a:visited,
+.footer a:active {
+    color: inherit;
+    text-decoration: none;
+}
+
+/* Ensure hover/focus does not change color or add underline */
+.footer a:hover {
+    color: var(--accent-color);
+    text-decoration: none;
+}
+
+.footer-links {
+    font-family: var(--font-cafe);
+    text-decoration: none;
+    transition: color 0.3s ease, opacity 0.3s ease;
+}
+
+.cookie-notice {
+    position: fixed;
+    z-index: 1000;
+    left: clamp(0.75rem, 3vw, 1.5rem);
+    right: clamp(0.75rem, 3vw, 1.5rem);
+    bottom: clamp(0.75rem, 3vw, 1.5rem);
+    display: flex;
+    align-items: center;
+    gap: 0.75rem 1rem;
+    padding: 1rem;
+    border: 2px solid var(--accent-color);
+    border-radius: 6px;
+    background: var(--secondary-color);
+    color: var(--primary-color);
+    box-shadow: 0 8px 28px rgba(0, 0, 0, 0.28);
+    font-family: var(--font-cafe);
+    font-size: 0.9rem;
+    opacity: 1;
+    transition: opacity 320ms ease;
+}
+
+.cookie-notice.is-dismissing { opacity: 0; }
+.cookie-notice p { flex: 1; margin: 0; line-height: 1.5; }
+.cookie-notice a { color: var(--primary-color); white-space: nowrap; }
+.cookie-notice-dismiss {
+    flex: 0 0 auto;
+    padding: 0.55rem 0.75rem;
+    border: 1px solid currentColor;
+    border-radius: 4px;
+    background: transparent;
+    color: var(--primary-color);
+    font: inherit;
+    cursor: pointer;
+}
+.cookie-notice a:hover,
+.cookie-notice-dismiss:hover { color: var(--accent-color); }
+
+@media (max-width: 600px) {
+    .cookie-notice { left: 0.5rem; right: 0.5rem; bottom: 0.5rem; flex-wrap: wrap; }
+    .cookie-notice p { flex-basis: 100%; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .cookie-notice { transition-duration: 1ms; }
+}
+
+/* Ensure main content grows to fill available vertical space so footer stays at bottom */
+main.content {
+    flex: 1 0 auto;
+}
+
+*, *::before, *::after {
+    box-sizing: border-box;
+}
+
+html.is-loading .content {
+    opacity: 0;
+    transform: translateY(6px);
+}
+
+html.is-loaded .content {
+    opacity: 1;
+    transform: none;
+    transition: opacity 360ms cubic-bezier(.2,.9,.2,1), transform 360ms cubic-bezier(.2,.9,.2,1);
+}
+
+html.is-exiting .content {
+    opacity: 0;
+    transform: translateY(-6px);
+    transition: opacity 360ms cubic-bezier(.2,.9,.2,1), transform 360ms cubic-bezier(.2,.9,.2,1);
+}
+
+html.is-loading .topbar,
+html.is-exiting .topbar {
+    opacity: 1;
+    transform: none;
+}
+
+html.is-loading *, html.is-exiting * { pointer-events: none; }

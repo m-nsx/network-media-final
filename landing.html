@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>MNSX — Landing</title>
+  <link rel="stylesheet" href="styles.css">
+  <script>document.documentElement.classList.add('is-loading');</script>
+  <style>
+    :root{ --landing-accent: var(--accent-color); --landing-bg: var(--secondary-color); }
+    html,body{height:100%;margin:0}
+    .landing {
+      min-height:100vh;
+      display:flex;
+      align-items:center;
+      justify-content:center;
+      position:relative;
+      overflow:hidden;
+      background: linear-gradient(180deg, rgba(43,43,43,0.95) 0%, rgba(158,157,153,0.02) 55%);
+      color:var(--primary-color);
+      font-family: var(--font-akira);
+    }
+    .bg-shapes{position:absolute;inset:0;pointer-events:none}
+    .shape{
+      position:absolute;filter:blur(30px);opacity:0.55;mix-blend-mode:screen;border-radius:40%}
+    .shape.a{width:46vmax;height:46vmax;background:radial-gradient(circle at 30% 30%, #ff4040, rgba(255,64,64,0.15));left:-10vmax;top:-12vmax;transform:rotate(12deg);}
+    .shape.b{width:36vmax;height:36vmax;background:radial-gradient(circle at 70% 70%, #c1c1bd, rgba(193,193,189,0.12));right:-8vmax;bottom:-10vmax;}
+    .shape.c{width:28vmax;height:28vmax;background:radial-gradient(circle at 50% 20%, #9e9d99, rgba(158,157,153,0.12));left:12vmax;bottom:-6vmax;}
+    @keyframes floatA{0%{transform:translateY(0) rotate(12deg)}50%{transform:translateY(-6vh) rotate(6deg)}100%{transform:translateY(0) rotate(12deg)}}
+    @keyframes floatB{0%{transform:translateY(0)}50%{transform:translateY(-4vh)}100%{transform:translateY(0)}}
+    .shape.a{animation:floatA 8s ease-in-out infinite}
+    .shape.b{animation:floatB 10s ease-in-out infinite}
+    .shape.c{animation:floatA 12s ease-in-out infinite}
+
+    .hero {
+      position:relative;
+      z-index:2;
+      text-align:center;
+      padding: clamp(24px,6vw,48px);
+      width:100%;
+      max-width:1100px;
+    }
+    .logo {display:inline-block;vertical-align:middle;margin-bottom:18px}
+    .logo img{height:92px;filter:drop-shadow(0 8px 24px rgba(0,0,0,0.32));}
+    .title{font-family:var(--font-stretchpro);font-size:clamp(36px,8vw,96px);line-height:0.9;letter-spacing:0.02em;color:var(--secondary-color);margin:0}
+
+    /* animated reveal for title */
+    .title span{display:inline-block;opacity:0;transform:translateY(18px);animation:reveal 900ms cubic-bezier(.2,.9,.2,1) forwards}
+    .title span:nth-child(1){animation-delay:120ms}
+    .title span:nth-child(2){animation-delay:260ms}
+    .title span:nth-child(3){animation-delay:380ms}
+    @keyframes reveal{to{opacity:1;transform:none}}
+
+    .cta{display:inline-flex;gap:14px;align-items:center;padding:14px 22px;border-radius:14px;background:var(--accent-color);color:#fff;text-decoration:none;font-weight:700;box-shadow:0 8px 30px rgba(0,0,0,0.35);transition:transform .22s ease,box-shadow .22s ease}
+    .cta:hover{transform:translateY(-3px);box-shadow:0 18px 44px rgba(0,0,0,0.45)}
+
+    .meta-line{margin-top:14px;color:rgba(255,255,255,0.75);font-family:var(--font-cafe)}
+
+    @media (max-width:720px){.shape{filter:blur(18px);opacity:0.6}.logo img{height:68px}}
+
+    .landing.transition-out { opacity: 0; transform: scale(0.995); transition: opacity 480ms ease, transform 480ms ease; }
+  </style>
+</head>
+<body>
+  <div class="landing">
+    <div class="bg-shapes" aria-hidden="true">
+      <div class="shape a"></div>
+      <div class="shape b"></div>
+      <div class="shape c"></div>
+    </div>
+
+    <div class="hero">
+      <h1 class="title" style="font-size: clamp(3rem, 15vw, 13rem);"><span>MNSX</span></h1>
+      <h2 class="meta-line" style="color: var(--secondary-color);">EXPERIMENTAL ELECTRONIC & AMBIENT MUSIC</h2>
+    </div>
+  </div>
+
+  <script>
+    (function(){
+      const title = document.querySelector('.title');
+      if(!title) return;
+      const text = title.textContent.trim();
+      const parts = text.split(' ');
+      title.innerHTML = parts.map(p=>`<span>${p}</span>`).join(' ');
+
+      const WAIT = 1500;
+      const landing = document.querySelector('.landing');
+      setTimeout(()=>{
+        if(landing){
+          landing.classList.add('transition-out');
+          setTimeout(()=> { window.location.href = 'index.html'; }, 520);
+        } else {
+          window.location.href = 'index.html';
+        }
+      }, WAIT);
+    })();
+  </script>
+  <script>
+  (function(){
+    const TRANSITION_MS = 360;
+    function onReady(){ document.documentElement.classList.remove('is-loading'); void document.documentElement.offsetWidth; document.documentElement.classList.add('is-loaded'); }
+    function handleClick(e){ if(e.defaultPrevented||e.button!==0||e.metaKey||e.ctrlKey||e.shiftKey||e.altKey) return; const a=e.target.closest('a'); if(!a) return; const href=a.getAttribute('href'); if(!href) return; if(a.target&&a.target!==''||href.indexOf('mailto:')===0||href.indexOf('tel:')===0) return; if(href.startsWith('http')&&new URL(href,location.href).origin!==location.origin) return; if(href.startsWith('#')) return; const targetUrl=new URL(href,location.href).href; if(targetUrl===location.href) return; e.preventDefault(); document.documentElement.classList.add('is-exiting'); setTimeout(()=>{ location.href=targetUrl }, TRANSITION_MS+30); }
+    if(document.readyState==='loading'){ document.addEventListener('DOMContentLoaded', onReady); } else { onReady(); }
+    document.addEventListener('click', handleClick, true);
+    window.addEventListener('pageshow', function(e){ if(e.persisted){ document.documentElement.classList.remove('is-exiting'); document.documentElement.classList.remove('is-loading'); document.documentElement.classList.add('is-loaded'); } });
+  })();
+  </script>
+</body>
+</html>
