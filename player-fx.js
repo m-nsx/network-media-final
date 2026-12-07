@@ -644,6 +644,17 @@ window.createPlayerFX = function createPlayerFX(audio) {
     updateHeader();
   }
 
+  function dispose() {
+    clearModules();
+    if (!ctx || ctx.state === 'closed') return;
+    const context = ctx;
+    ctx = null;
+    source = null;
+    context.close().catch((error) => {
+      console.error('Unable to close player effects audio context.', error);
+    });
+  }
+
   function setMenuOpen(open) {
     addMenu.hidden = !open;
     addBtn.setAttribute('aria-expanded', String(open));
@@ -679,6 +690,6 @@ window.createPlayerFX = function createPlayerFX(audio) {
 
   updateHeader();
 
-  return { ensureContext };
+  return { ensureContext, dispose };
 };
 })();

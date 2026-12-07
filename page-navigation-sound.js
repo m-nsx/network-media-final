@@ -19,6 +19,10 @@
   }
 
   window.playFocusSound = playSound;
+  window.addEventListener('mnsx-secret-page', () => {
+    sound.pause();
+    sound.currentTime = 0;
+  });
 
   document.addEventListener('click', (event) => {
     if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;

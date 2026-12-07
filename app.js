@@ -296,6 +296,7 @@ function renderShelf(discs) {
 const audio = new Audio();
 audio.preload = 'auto';
 audio.preservesPitch = false; audio.mozPreservesPitch = false; audio.webkitPreservesPitch = false;
+let playerStopped = false;
 vol.value = clamp(CFG.playback.defaultVolume, 0, 100);
 audio.volume = vol.value / 100;
 const fx = typeof window.createPlayerFX === 'function' ? window.createPlayerFX(audio) : null;
@@ -400,6 +401,7 @@ function beginAudioPlayback() {
 let lastSec = -1;
 let lastT = performance.now();
 function frame(now) {
+  if (playerStopped) return;
   const dt = Math.min(.05, (now - lastT) / 1000); lastT = now;
   if (g) {
     const dur = audio.duration || 0;
@@ -537,6 +539,7 @@ audio.addEventListener('ended', () => {
 });
 
 addEventListener('keydown', e => {
+  if (playerStopped) return;
   if (e.key === 'Escape' && overlay.classList.contains('is-active')) { cancelPick(); return; }
   if (overlay.classList.contains('is-active')) return;
   const tag = document.activeElement && document.activeElement.tagName;
@@ -645,6 +648,20 @@ let previewGain = null;
 let previewGraphFailed = false;
 const PREVIEW_FADE_SECONDS = 0.25;
 const PREVIEW_FADE_MS = PREVIEW_FADE_SECONDS * 1000;
+
+window.addEventListener('mnsx-secret-page', () => {
+  playerStopped = true;
+  clearAudioStartTimer();
+  audio.pause();
+  previewAudio.pause();
+  blockedDiscSound.pause();
+  if (fx && typeof fx.dispose === 'function') fx.dispose();
+  if (previewCtx && previewCtx.state !== 'closed') {
+    previewCtx.close().catch((error) => {
+      console.error('Unable to close hover preview audio context.', error);
+    });
+  }
+});
 
 function updatePreviewButton() {
   if (!btnPreview) return;

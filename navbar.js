@@ -61,6 +61,7 @@
         currentPageSound.preload = 'auto';
         currentPageSound.volume = 0.5;
         const secretClickStorageKey = 'mnsx-secret-page-clicks';
+        let secretAudio = null;
 
         function isUnmodifiedPrimaryClick(event) {
             return event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey;
@@ -79,6 +80,44 @@
                 console.error('Unable to count MNSX brand clicks.', error);
                 return 0;
             }
+        }
+
+        function openSecretPage() {
+            window.dispatchEvent(new Event('mnsx-secret-page'));
+            currentPageSound.pause();
+            currentPageSound.currentTime = 0;
+            document.querySelectorAll('audio, video').forEach((media) => media.pause());
+            secretAudio = new Audio('assets/sounds/draft6.mp3');
+            secretAudio.loop = true;
+            secretAudio.preload = 'auto';
+            // Keep this document alive so the sixth click can authorize audible playback.
+            secretAudio.play().catch((error) => {
+                console.error('Unable to play assets/sounds/draft6.mp3.', error);
+            });
+            window.addEventListener('pagehide', () => secretAudio.pause(), { once: true });
+
+            const secretUrl = new URL('secret.html', window.location.href);
+            window.history.pushState({ mnsxSecretPage: true }, '', secretUrl.href);
+            const image = document.createElement('img');
+            image.src = 'assets/img/spme.gif';
+            image.alt = '';
+            image.style.display = 'block';
+            image.style.width = '100px';
+            image.style.height = 'auto';
+
+            document.title = '';
+            document.documentElement.classList.remove('is-loading', 'is-exiting');
+            document.documentElement.style.backgroundColor = '#000';
+            document.documentElement.style.minHeight = '100%';
+            document.body.replaceChildren(image);
+            document.body.style.backgroundColor = '#000';
+            document.body.style.display = 'grid';
+            document.body.style.minHeight = '100vh';
+            document.body.style.margin = '0';
+            document.body.style.overflow = 'hidden';
+            document.body.style.placeItems = 'center';
+
+            window.addEventListener('popstate', () => window.location.reload(), { once: true });
         }
 
         function playCurrentPageSound(event) {
@@ -105,7 +144,7 @@
                 if (!isUnmodifiedPrimaryClick(event)) return;
                 if (countBrandClick() >= 6) {
                     event.preventDefault();
-                    window.location.assign('secret.html');
+                    openSecretPage();
                     return;
                 }
                 if (isHomePage) playCurrentPageSound(event);
