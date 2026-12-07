@@ -10,6 +10,7 @@
     <script src="navbar.js" defer></script>
     <script>document.documentElement.classList.add('is-loading');</script>
     <script src="player-config.js" defer></script>
+    <script src="player-fx.js" defer></script>
     <script src="app.js" defer></script>
 </head>
 <body>
@@ -96,6 +97,47 @@
                         <div class="now-sleeve" id="nowSleeve" aria-label="Now playing sleeve">
                             <span class="now-empty">Sleeve</span>
                         </div>
+                    </div>
+
+                    <!-- ================= MODULAR AUDIO FX RACK ================= -->
+                    <div class="fx-rack" id="fxRack" aria-label="Modular audio effects rack">
+                        <div class="fx-rack-bar">
+                            <div class="fx-rack-title-group">
+                                <span class="fx-rack-led" id="fxRackLed" aria-hidden="true"></span>
+                                <span class="fx-rack-title">FX RACK</span>
+                                <span class="fx-rack-count" id="fxRackCount">0 ACTIVE</span>
+                            </div>
+                            <div class="fx-rack-actions">
+                                <button type="button" class="fx-btn fx-btn-clear" id="fxClearBtn" hidden>CLEAR</button>
+                                <div class="fx-add-wrap" id="fxAddWrap">
+                                    <button type="button" class="fx-btn fx-btn-add" id="fxAddBtn" aria-haspopup="true" aria-expanded="false" aria-controls="fxAddMenu">+ ADD MODULE</button>
+                                    <div class="fx-add-menu" id="fxAddMenu" role="menu" hidden>
+                                        <button type="button" class="fx-add-option" role="menuitem" data-fx-type="eq">
+                                            <span class="fx-opt-name">EQUALIZER</span>
+                                            <span class="fx-opt-desc">3-band parametric EQ</span>
+                                        </button>
+                                        <button type="button" class="fx-add-option" role="menuitem" data-fx-type="compressor">
+                                            <span class="fx-opt-name">COMPRESSOR</span>
+                                            <span class="fx-opt-desc">Dynamics &amp; punch</span>
+                                        </button>
+                                        <button type="button" class="fx-add-option" role="menuitem" data-fx-type="delay">
+                                            <span class="fx-opt-name">DELAY</span>
+                                            <span class="fx-opt-desc">Analog tape echo</span>
+                                        </button>
+                                        <button type="button" class="fx-add-option" role="menuitem" data-fx-type="reverb">
+                                            <span class="fx-opt-name">REVERB</span>
+                                            <span class="fx-opt-desc">Space &amp; ambience</span>
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="fx-chain-empty" id="fxEmptyState">
+                            No active modules — add a block to shape the audio signal.
+                        </div>
+
+                        <div class="fx-modules" id="fxModules"></div>
                     </div>
 
                 </div>

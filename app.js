@@ -283,6 +283,7 @@ audio.preload = 'auto';
 audio.preservesPitch = false; audio.mozPreservesPitch = false; audio.webkitPreservesPitch = false;
 vol.value = clamp(CFG.playback.defaultVolume, 0, 100);
 audio.volume = vol.value / 100;
+const fx = typeof window.createPlayerFX === 'function' ? window.createPlayerFX(audio) : null;
 
 const REST = CFG.playback.restingArmAngle;
 const SPIN = CFG.playback.spinSpeedDegPerSec;
@@ -348,6 +349,7 @@ function ui() {
 }
 
 function beginAudioPlayback() {
+  if (fx) fx.ensureContext();
   const tempoDelay = Math.max(0, CFG.playback.realTempoDelayMs || 0);
   playStartAt = performance.now();
   audio.muted = false;
@@ -436,6 +438,7 @@ function frame(now) {
    Controls
    --------------------------------------------------------- */
 function unlockAudio() {          // unlock audio playback on Safari/iOS
+  if (fx) fx.ensureContext();
   const t = audio.currentTime; audio.muted = true;
   const p = audio.play();
   if (p && p.then) p.then(() => { audio.pause(); audio.currentTime = t; audio.muted = false; }).catch(() => { audio.muted = false; });

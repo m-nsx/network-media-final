@@ -1532,9 +1532,338 @@ html.high-contrast .sleeve-tag { color: #ffff00; }
 }
 .toast.show { opacity: 1; transform: translate(-50%,0); }
 
+/* =========================================================
+   MODULAR AUDIO FX RACK
+   ========================================================= */
+.fx-rack {
+    width: min(100%, 780px);
+    margin: 0 auto;
+    background: var(--secondary-color);
+    color: #fff;
+    padding: clamp(.75rem, 2.5vw, 1.15rem);
+    display: flex;
+    flex-direction: column;
+    gap: .75rem;
+    box-shadow: inset 0 0 0 2px rgba(255,255,255,.06);
+}
+
+.fx-rack-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: .6rem;
+    flex-wrap: wrap;
+}
+
+.fx-rack-title-group {
+    display: flex;
+    align-items: center;
+    gap: .55rem;
+    min-width: 0;
+}
+
+.fx-rack-led {
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: #4a1a1a;
+    flex-shrink: 0;
+    transition: background-color .3s ease, box-shadow .3s ease;
+}
+.fx-rack.has-active .fx-rack-led {
+    background: var(--accent-color);
+    box-shadow: 0 0 8px 1px var(--accent-color);
+}
+
+.fx-rack-title {
+    font-family: var(--font-akira);
+    font-size: clamp(.75rem, 1.8vw, .95rem);
+    letter-spacing: .08em;
+    color: #fff;
+}
+
+.fx-rack-count {
+    font-family: var(--font-cafe);
+    font-size: .8rem;
+    color: var(--primary-color);
+    background: #161616;
+    padding: .2rem .45rem;
+    box-shadow: inset 0 0 0 1px rgba(255,255,255,.08);
+}
+
+.fx-rack-actions {
+    display: flex;
+    align-items: center;
+    gap: .45rem;
+}
+
+.fx-btn {
+    border: 0;
+    border-radius: 0;
+    cursor: pointer;
+    font-family: var(--font-akira);
+    font-size: .68rem;
+    letter-spacing: .06em;
+    padding: .5rem .75rem;
+    background: #fff;
+    color: var(--secondary-color);
+    transition: background-color 180ms ease, color 180ms ease, transform 140ms var(--ease-out);
+}
+.fx-btn:hover { background: var(--accent-color); color: #fff; }
+.fx-btn:active { transform: scale(.95); }
+.fx-btn:focus-visible { outline: 2px solid var(--accent-color); outline-offset: 2px; }
+
+.fx-btn-clear {
+    background: transparent;
+    color: var(--tertiary-color);
+    box-shadow: inset 0 0 0 1px rgba(255,255,255,.22);
+}
+.fx-btn-clear:hover {
+    background: #161616;
+    color: var(--accent-color);
+    box-shadow: inset 0 0 0 1px var(--accent-color);
+}
+
+.fx-add-wrap {
+    position: relative;
+}
+
+.fx-add-menu {
+    position: absolute;
+    right: 0;
+    top: calc(100% + 6px);
+    z-index: 30;
+    min-width: 225px;
+    background: #161616;
+    border: 2px solid var(--accent-color);
+    box-shadow: 0 14px 32px rgba(0,0,0,.55);
+    display: flex;
+    flex-direction: column;
+}
+
+.fx-add-option {
+    appearance: none;
+    border: 0;
+    border-bottom: 1px solid rgba(255,255,255,.08);
+    background: transparent;
+    color: #fff;
+    text-align: left;
+    padding: .65rem .8rem;
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    gap: .15rem;
+    transition: background-color 150ms ease;
+}
+.fx-add-option:last-child { border-bottom: 0; }
+.fx-add-option:hover,
+.fx-add-option:focus-visible {
+    background: var(--secondary-color);
+    outline: none;
+}
+.fx-add-option:hover .fx-opt-name,
+.fx-add-option:focus-visible .fx-opt-name {
+    color: var(--accent-color);
+}
+
+.fx-opt-name {
+    font-family: var(--font-akira);
+    font-size: .72rem;
+    letter-spacing: .06em;
+    transition: color 150ms ease;
+}
+
+.fx-opt-desc {
+    font-family: var(--font-cafe);
+    font-size: .82rem;
+    color: var(--primary-color);
+}
+
+.fx-chain-empty {
+    background: #161616;
+    padding: .75rem .9rem;
+    font-family: var(--font-cafe);
+    font-size: .88rem;
+    color: var(--primary-color);
+    border: 1px dashed rgba(255,255,255,.18);
+    text-align: center;
+}
+
+.fx-modules {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+    gap: .75rem;
+}
+
+.fx-module {
+    background: #161616;
+    padding: .75rem .85rem;
+    display: flex;
+    flex-direction: column;
+    gap: .65rem;
+    box-shadow: inset 0 0 0 1px rgba(255,255,255,.09);
+    border-top: 3px solid var(--accent-color);
+    animation: fx-in 240ms var(--ease-out) both;
+}
+.fx-module.is-bypassed {
+    border-top-color: rgba(255,255,255,.22);
+    opacity: .72;
+}
+@keyframes fx-in {
+    from { opacity: 0; transform: translateY(8px); }
+}
+
+.fx-mod-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: .4rem;
+    padding-bottom: .45rem;
+    border-bottom: 1px solid rgba(255,255,255,.08);
+}
+
+.fx-mod-title-wrap {
+    display: flex;
+    align-items: center;
+    gap: .45rem;
+    min-width: 0;
+}
+
+.fx-mod-index {
+    font-family: var(--font-cafe);
+    font-size: .75rem;
+    color: var(--accent-color);
+    min-width: 1.3em;
+}
+.fx-module.is-bypassed .fx-mod-index {
+    color: var(--primary-color);
+}
+
+.fx-mod-name {
+    font-family: var(--font-akira);
+    font-size: .72rem;
+    letter-spacing: .06em;
+    color: #fff;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.fx-mod-controls {
+    display: flex;
+    align-items: center;
+    gap: .25rem;
+    flex-shrink: 0;
+}
+
+.fx-mod-btn {
+    border: 0;
+    border-radius: 0;
+    cursor: pointer;
+    background: #232322;
+    color: var(--tertiary-color);
+    font-family: var(--font-akira);
+    font-size: .6rem;
+    letter-spacing: .05em;
+    padding: .28rem .45rem;
+    line-height: 1.2;
+    transition: background-color 150ms ease, color 150ms ease;
+}
+.fx-mod-btn:hover { background: #363634; color: #fff; }
+.fx-mod-btn:focus-visible { outline: 2px solid var(--accent-color); outline-offset: 1px; }
+
+.fx-mod-btn.is-on {
+    background: var(--accent-color);
+    color: #fff;
+}
+.fx-mod-btn.fx-mod-remove:hover {
+    background: var(--accent-color);
+    color: #fff;
+}
+
+.fx-params {
+    display: flex;
+    flex-direction: column;
+    gap: .5rem;
+}
+
+.fx-param {
+    display: flex;
+    flex-direction: column;
+    gap: .15rem;
+}
+
+.fx-param-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: .5rem;
+}
+
+.fx-param-label {
+    font-family: var(--font-akira);
+    font-size: .6rem;
+    letter-spacing: .06em;
+    color: var(--tertiary-color);
+}
+
+.fx-param-val {
+    font-family: var(--font-cafe);
+    font-size: .8rem;
+    color: #fff;
+    font-variant-numeric: tabular-nums;
+}
+
+/* High contrast overrides for FX Rack */
+html.high-contrast .fx-rack {
+    background: #000;
+    border: 3px solid #fff;
+    box-shadow: none;
+}
+html.high-contrast .fx-rack-count,
+html.high-contrast .fx-chain-empty,
+html.high-contrast .fx-module {
+    background: #000;
+    border: 2px solid #fff;
+    box-shadow: none;
+}
+html.high-contrast .fx-module {
+    border-top: 4px solid #ffff00;
+}
+html.high-contrast .fx-module.is-bypassed {
+    border-top-color: #888;
+}
+html.high-contrast .fx-add-menu {
+    background: #000;
+    border: 3px solid #ffff00;
+}
+html.high-contrast .fx-add-option:hover,
+html.high-contrast .fx-add-option:focus-visible {
+    background: #ffff00;
+    color: #000;
+}
+html.high-contrast .fx-add-option:hover .fx-opt-name,
+html.high-contrast .fx-add-option:hover .fx-opt-desc,
+html.high-contrast .fx-add-option:focus-visible .fx-opt-name,
+html.high-contrast .fx-add-option:focus-visible .fx-opt-desc {
+    color: #000;
+}
+html.high-contrast .fx-btn {
+    background: #fff;
+    color: #000;
+}
+html.high-contrast .fx-btn:hover {
+    background: #ffff00;
+    color: #000;
+}
+html.high-contrast .fx-mod-btn.is-on {
+    background: #ffff00;
+    color: #000;
+}
+
 @media (prefers-reduced-motion: reduce) {
     html { scroll-behavior: auto; }
-    .slot, .sleeve, .hero-front, .hero-ui, .toast, .ctl, .arm, .tt-led {
+    .slot, .sleeve, .hero-front, .hero-ui, .toast, .ctl, .arm, .tt-led, .fx-module, .fx-rack-led {
         animation-duration: 1ms !important; animation-delay: 0ms !important; transition-duration: 1ms !important;
     }
 }
