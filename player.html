@@ -13,7 +13,8 @@
     <script src="player-config.js" defer></script>
     <script src="assets/discs/local-manifest.js" defer></script>
     <script src="player-fx.js" defer></script>
-    <script src="app.js" defer></script>
+    <script src="player-cozy.js" defer></script>
+    <script src="player.js" defer></script>
 </head>
 <body>
 
@@ -38,11 +39,21 @@
             <section class="panel" id="shelfPanel" aria-labelledby="t-shelf">
                 <div class="shelf" id="shelf"></div>
                 <div class="shelf-bar">
-                    <button type="button" class="preview-toggle" id="btnPreview" aria-pressed="false">
-                        <span class="preview-led" aria-hidden="true"></span>
-                        <span class="preview-label">HOVER PREVIEW</span>
-                        <span class="preview-state" id="previewState">OFF</span>
-                    </button>
+                    <div class="shelf-bar-left" style="width: 100%;">
+                        <button type="button" class="preview-toggle" id="btnPreview" aria-pressed="false">
+                            <span class="preview-led" aria-hidden="true"></span>
+                            <span class="preview-label">HOVER PREVIEW</span>
+                            <span class="preview-state" id="previewState">OFF</span>
+                        </button>
+                        <button type="button" class="shelf-upload-btn" id="btnUploadAudio" title="Add audio or MIDI files">
+                            <span aria-hidden="true">+</span> ADD AUDIO / MIDI
+                        </button>
+                        <input type="file" id="userAudioInput" accept="audio/*,.mp3,.wav,.ogg,.flac,.m4a,.aac,.opus,.mid,.midi" multiple hidden>
+                        <button type="button" class="cozy-enter-btn" id="btnCozy">
+                            <span class="cozy-enter-dot" aria-hidden="true"></span>
+                            <span class="cozy-enter-label">COZY LISTENING</span>
+                        </button>
+                    </div>
                 </div>
             </section>
 
@@ -69,6 +80,44 @@
                             <div class="arm-counter"></div>
                             <div class="arm-tube"></div>
                             <div class="arm-head"></div>
+                        </div>
+
+                        <div class="tt-level-meter is-off" id="ttLevelMeter">
+                            <div class="tt-meter-mode">
+                                <svg class="tt-meter-mode-icon" id="ttMeterPreFxIcon" viewBox="0 0 24 24" aria-hidden="true">
+                                    <path d="M2 12h4l3-7 4 14 4-10 3 6h2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                                </svg>
+                                <button type="button" class="tt-meter-mode-toggle" id="ttMeterModeToggle" role="switch" aria-checked="true" aria-label="Meter mode is post-FX. Switch to pre-FX." title="Switch between pre-FX and post-FX metering">
+                                    <span class="tt-meter-mode-knob" aria-hidden="true"></span>
+                                </button>
+                                <svg class="tt-meter-mode-icon is-selected" id="ttMeterPostFxIcon" viewBox="0 0 24 24" aria-hidden="true">
+                                    <path d="M5 3v18M12 3v18M19 3v18M2 8h6M9 15h6M16 10h6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+                                </svg>
+                            </div>
+                            <div class="tt-meter-display" id="ttMeterDisplay" role="group" aria-label="Stereo audio level">
+                                <div class="tt-meter-channel" id="ttMeterLeft" role="meter" aria-label="Left channel level" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+                                    <span class="tt-meter-segment"></span><span class="tt-meter-segment"></span>
+                                    <span class="tt-meter-segment"></span><span class="tt-meter-segment"></span>
+                                    <span class="tt-meter-segment"></span><span class="tt-meter-segment"></span>
+                                    <span class="tt-meter-segment"></span><span class="tt-meter-segment"></span>
+                                    <span class="tt-meter-segment"></span><span class="tt-meter-segment"></span>
+                                    <span class="tt-meter-segment"></span><span class="tt-meter-segment"></span>
+                                </div>
+                                <div class="tt-meter-channel" id="ttMeterRight" role="meter" aria-label="Right channel level" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+                                    <span class="tt-meter-segment"></span><span class="tt-meter-segment"></span>
+                                    <span class="tt-meter-segment"></span><span class="tt-meter-segment"></span>
+                                    <span class="tt-meter-segment"></span><span class="tt-meter-segment"></span>
+                                    <span class="tt-meter-segment"></span><span class="tt-meter-segment"></span>
+                                    <span class="tt-meter-segment"></span><span class="tt-meter-segment"></span>
+                                    <span class="tt-meter-segment"></span><span class="tt-meter-segment"></span>
+                                </div>
+                            </div>
+                            <button type="button" class="tt-meter-toggle" id="ttMeterToggle" title="Toggle stereo level meter" aria-pressed="false" aria-label="Enable stereo level meter">
+                                <span class="tt-meter-led" aria-hidden="true"></span>
+                                <svg class="tt-meter-icon" viewBox="0 0 24 24" aria-hidden="true">
+                                    <path d="M3 14h4v7H3zm7-9h4v16h-4zm7 5h4v11h-4z" fill="currentColor"/>
+                                </svg>
+                            </button>
                         </div>
                     </div>
 
@@ -100,6 +149,12 @@
                                     <span>VOL</span>
                                     <input class="range" id="vol" type="range" min="0" max="100" value="80" aria-label="Volume">
                                 </label>
+                            </div>
+
+                            <div class="pitch-row">
+                                <span class="pitch-label">SPEED</span>
+                                <input class="range" id="speed" type="range" min="50" max="150" value="100" step="1" aria-label="Turntable rotation speed">
+                                <button type="button" class="pitch-reset" id="speedReset" title="Reset speed to 1.00×" aria-label="Reset rotation speed to 1.00x">1.00×</button>
                             </div>
                         </div>
 
@@ -188,6 +243,64 @@
             <h2 class="hero-title" id="heroTitle"></h2>
             <p class="hero-hint" id="heroHint" aria-live="polite"></p>
             <button type="button" class="hero-cancel" id="heroCancel">Return to shelf</button>
+        </div>
+    </div>
+
+    <!-- ================= COZY LISTENING 3D MODE ================= -->
+    <div class="cozy-overlay" id="cozyOverlay" role="dialog" aria-modal="true" aria-label="Cozy Listening Mode" aria-hidden="true" hidden>
+        <canvas class="cozy-canvas" id="cozyCanvas"></canvas>
+        <div class="cozy-loading" id="cozyLoading">LOADING ROOM…</div>
+
+        <div class="cozy-hud" id="cozyHud">
+            <div class="cozy-hud-top">
+                <button type="button" class="cozy-exit-btn" id="cozyExitBtn" aria-label="Exit Cozy Listening mode">
+                    <span aria-hidden="true">×</span> EXIT COZY MODE
+                </button>
+            </div>
+
+            <div class="cozy-hud-bottom">
+                <div class="cozy-time-panel">
+                    <div class="cozy-time-header">
+                        <span class="cozy-time-title">TIME OF DAY</span>
+                        <div class="cozy-time-modes">
+                            <button type="button" class="cozy-mode-btn" id="cozyAutoBtn" aria-pressed="false">AUTO</button>
+                            <div class="cozy-speed-wrap" id="cozySpeedWrap">
+                                <button type="button" class="cozy-speed-select fx-btn" id="cozySpeedSelect" data-speed="300" aria-label="Time progression speed" aria-haspopup="menu" aria-expanded="false" aria-controls="cozySpeedMenu" disabled>
+                                    <span id="cozySpeedValue">300×</span>
+                                    <svg viewBox="0 0 12 12" aria-hidden="true"><path d="m2 4 4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>
+                                </button>
+                                <div class="fx-add-menu is-open-up cozy-speed-menu" id="cozySpeedMenu" role="menu" hidden>
+                                    <button type="button" class="fx-add-option cozy-speed-option" role="menuitemradio" aria-checked="false" data-speed="1">1×</button>
+                                    <button type="button" class="fx-add-option cozy-speed-option" role="menuitemradio" aria-checked="false" data-speed="60">60×</button>
+                                    <button type="button" class="fx-add-option cozy-speed-option" role="menuitemradio" aria-checked="true" data-speed="300">300×</button>
+                                    <button type="button" class="fx-add-option cozy-speed-option" role="menuitemradio" aria-checked="false" data-speed="1200">1200×</button>
+                                </div>
+                            </div>
+                            <button type="button" class="cozy-mode-btn" id="cozyIrlBtn" aria-pressed="false">IRL SYNC</button>
+                            <span class="cozy-time-readout" id="cozyTimeReadout">17:45</span>
+                        </div>
+                    </div>
+                    <input type="range" class="cozy-time-slider" id="cozyTimeSlider" min="0" max="24" step="0.05" value="17.75" aria-label="Time of day">
+                    <div class="cozy-time-presets" role="group" aria-label="Time of day presets">
+                        <button type="button" class="cozy-preset-btn" data-hour="6">DAWN</button>
+                        <button type="button" class="cozy-preset-btn" data-hour="9.5">MORNING</button>
+                        <button type="button" class="cozy-preset-btn" data-hour="13">NOON</button>
+                        <button type="button" class="cozy-preset-btn is-active" data-hour="17.75">GOLDEN</button>
+                        <button type="button" class="cozy-preset-btn" data-hour="20.25">DUSK</button>
+                        <button type="button" class="cozy-preset-btn" data-hour="23">NIGHT</button>
+                    </div>
+                    <div class="cozy-weather-row">
+                        <span class="cozy-time-title">WEATHER</span>
+                        <div class="cozy-weather-presets" role="group" aria-label="Outdoor weather">
+                            <button type="button" class="cozy-weather-btn is-active" data-weather="clear">CLEAR</button>
+                            <button type="button" class="cozy-weather-btn" data-weather="cloudy">CLOUDY</button>
+                            <button type="button" class="cozy-weather-btn" data-weather="rain">RAIN</button>
+                            <button type="button" class="cozy-weather-btn" data-weather="storm">STORM</button>
+                            <button type="button" class="cozy-weather-btn" data-weather="snow">SNOW</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
         </div>
     </div>
 

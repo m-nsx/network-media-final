@@ -5,8 +5,10 @@
     const isFrench = document.documentElement.lang.toLowerCase().startsWith('fr');
 
     try {
-        if (sessionStorage.getItem(storageKey) === '1') return;
-    } catch (error) {}
+        if (localStorage.getItem(storageKey) === '1') return;
+    } catch (error) {
+        console.warn('Unable to read cookie notice dismissal state.', error);
+    }
 
     const banner = document.createElement('aside');
     banner.className = 'cookie-notice';
@@ -27,14 +29,22 @@
     dismissButton.type = 'button';
     dismissButton.textContent = isFrench ? 'Fermer' : 'Dismiss';
     dismissButton.setAttribute('aria-label', isFrench ? 'Fermer cette information' : 'Dismiss this notice');
+    const dismissSound = new Audio('assets/sounds/ui/pluck.mp3');
+    dismissSound.preload = 'auto';
     dismissButton.addEventListener('click', function(){
         if (banner.classList.contains('is-dismissing')) return;
         banner.classList.add('is-dismissing');
         banner.setAttribute('aria-hidden', 'true');
         dismissButton.disabled = true;
+        dismissSound.currentTime = 0;
+        dismissSound.play().catch(function(error){
+            console.error('Unable to play assets/sounds/ui/pluck.mp3.', error);
+        });
         try {
-            sessionStorage.setItem(storageKey, '1');
-        } catch (error) {}
+            localStorage.setItem(storageKey, '1');
+        } catch (error) {
+            console.warn('Unable to save cookie notice dismissal state.', error);
+        }
         window.setTimeout(function(){ banner.remove(); }, 350);
     });
 

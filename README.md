@@ -54,6 +54,9 @@ Main areas include:
 - Three custom audio demos
 - Shared playback control so only one demo plays at a time
 - Play, pause, seek and current-duration display
+- Toggleable pre/post-FX stereo green/yellow/red audio level meter integrated into the turntable chassis
+- Vinyl player uploads accept audio and MIDI files; MIDI is rendered to stereo WAV in the browser with the local Microsoft GM SoundFont
+- Cozy listening mode fades rain ambience in and out in rain and storms, with randomized thunder strikes at most three times per minute
 
 ### Accessibility
 
@@ -69,8 +72,8 @@ Main areas include:
 
 - 360 ms page-transition effect
 - One-time landing-page redirect using `localStorage`
-- Dismissible cookie-information notice
-- Session-based dismissal state
+- Dismissible cookie-information notice, hidden on the landing page and acknowledged with a UI sound
+- Persistent notice dismissal stored in `localStorage`
 - No analytics or advertising trackers
 
 ## Technology
@@ -83,7 +86,9 @@ Main areas include:
 | Audio | Native HTML5 `<audio>` |
 | Fonts | Seven locally hosted custom font families |
 | Hosting | GitHub Pages or a static HTTP server |
-| Dependencies | None |
+| Dependencies | Vanilla JavaScript; js-synthesizer and FluidSynth WebAssembly are loaded on demand for MIDI conversion |
+
+MIDI conversion uses `assets/soundfonts/microsoft_gm_4.sf2`. The synthesis runtime is loaded from jsDelivr when the first MIDI file is imported; js-synthesizer is BSD-3-Clause and its FluidSynth runtime is LGPL-2.1.
 
 The custom fonts are loaded from [`assets/fonts`](assets/fonts):
 
@@ -114,6 +119,7 @@ The custom fonts are loaded from [`assets/fonts`](assets/fonts):
     ├── fonts/
     ├── img/
     │   └── archive/
+    ├── soundfonts/
     └── sounds/
 ```
 
@@ -154,7 +160,7 @@ The site intentionally stores no personal account data. Its browser-storage keys
 
 - `mnsx_high_contrast`: saves the high-contrast mode
 - `mnsx_seen_landing`: records that the animated landing has been shown
-- `mnsx_cookie_notice_dismissed_v2`: remembers notice dismissal for the browser session
+- `mnsx_cookie_notice_dismissed_v2`: remembers notice dismissal across visits
 - `mnsx_hc_sync`: broadcasts a timestamp for cross-tab high-contrast updates
 
 Browser storage can be cleared through the browser settings at any time.

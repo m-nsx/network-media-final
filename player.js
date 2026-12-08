@@ -76,6 +76,16 @@ const CFG = {
 const DISCS_DIR = CFG.discsDir.endsWith('/') ? CFG.discsDir : CFG.discsDir + '/';
 const DISCS_MANIFEST = CFG.manifestFile;
 const AUDIO_EXT_RE = /\.(mp3|wav|ogg|flac|m4a|aac|opus)$/i;
+const MIDI_EXT_RE = /\.(mid|midi)$/i;
+const MIDI_MIME_RE = /^(audio\/midi|audio\/x-midi|audio\/mid|application\/midi|application\/x-midi)$/i;
+const MIDI_SOUNDFONT_URL = 'assets/soundfonts/microsoft_gm_4.sf2';
+const MIDI_SYNTH_VERSION = '1.13.0';
+const MIDI_SAMPLE_RATE = 22050;
+const MAX_MIDI_DURATION_SECONDS = 600;
+const MAX_MIDI_NOTES = 20000;
+const MAX_MIDI_EVENTS = 100000;
+let midiSynthesizerPromise = null;
+let midiConversionQueue = Promise.resolve();
 
 function titleFromFilename(filename) {
   const base = filename.split('/').pop().replace(/\.[^.]+$/, '');
@@ -144,18 +154,476 @@ async function fetchDirectoryDiscs() {
 }
 
 async function loadDiscs() {
+  let baseDiscs = [];
   if (location.protocol === 'file:') {
     const localManifest = window.LOCAL_DISC_MANIFEST;
     if (Array.isArray(localManifest)) {
-      return localManifest.map(normalizeDisc).filter(Boolean);
+      baseDiscs = localManifest.map(normalizeDisc).filter(Boolean);
+    } else {
+      console.error('Local disc manifest is unavailable.');
     }
-    console.error('Local disc manifest is unavailable.');
+  } else {
+    const fromManifest = await fetchManifestDiscs();
+    baseDiscs = fromManifest.length ? fromManifest : await fetchDirectoryDiscs();
+  }
+  const userDiscs = await loadUserDiscs();
+  return baseDiscs.concat(userDiscs);
+}
+
+/* ---------------------------------------------------------
+   User Audio Uploads (IndexedDB — cleared with site data)
+   --------------------------------------------------------- */
+const USER_DB_NAME = 'mnsx_vinyl_user_discs';
+const USER_DB_STORE = 'discs';
+const USER_DB_VERSION = 1;
+
+function openUserDB() {
+  return new Promise((resolve, reject) => {
+    if (!window.indexedDB) return reject(new Error('IndexedDB unavailable'));
+    const req = indexedDB.open(USER_DB_NAME, USER_DB_VERSION);
+    req.onupgradeneeded = () => {
+      const db = req.result;
+      if (!db.objectStoreNames.contains(USER_DB_STORE)) {
+        db.createObjectStore(USER_DB_STORE, { keyPath: 'id' });
+      }
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+function userRecordToDisc(rec) {
+  const src = rec.blob ? URL.createObjectURL(rec.blob) : '';
+  return {
+    id: rec.id,
+    title: rec.title,
+    artist: rec.artist || 'LOCAL',
+    src,
+    cover: '',
+    art: rec.art,
+    bg: rec.bg,
+    fg: rec.fg,
+    ac: rec.ac,
+    label: rec.label,
+    ink: rec.ink,
+    isUser: true,
+  };
+}
+
+async function loadUserDiscs() {
+  try {
+    const db = await openUserDB();
+    return await new Promise((resolve) => {
+      const tx = db.transaction(USER_DB_STORE, 'readonly');
+      const req = tx.objectStore(USER_DB_STORE).getAll();
+      req.onsuccess = () => {
+        const list = (req.result || []).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+        resolve(list.map(userRecordToDisc));
+      };
+      req.onerror = () => resolve([]);
+    });
+  } catch {
     return [];
   }
+}
 
-  const fromManifest = await fetchManifestDiscs();
-  if (fromManifest.length) return fromManifest;
-  return fetchDirectoryDiscs();
+async function saveUserDisc(file) {
+  const art = CFG.artStyles[Math.floor(Math.random() * CFG.artStyles.length)];
+  const pal = CFG.palettes[Math.floor(Math.random() * CFG.palettes.length)];
+  const rec = {
+    id: 'usr-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 6),
+    title: titleFromFilename(file.name),
+    artist: 'LOCAL',
+    art,
+    bg: pal.bg,
+    fg: pal.fg,
+    ac: pal.ac,
+    label: pal.label,
+    ink: pal.ink,
+    blob: file,
+    createdAt: Date.now(),
+  };
+  const db = await openUserDB();
+  await new Promise((resolve, reject) => {
+    const tx = db.transaction(USER_DB_STORE, 'readwrite');
+    tx.objectStore(USER_DB_STORE).put(rec);
+    tx.oncomplete = resolve;
+    tx.onerror = () => reject(tx.error);
+  });
+  return userRecordToDisc(rec);
+}
+
+function isMidiFile(file) {
+  return MIDI_EXT_RE.test(file.name) || MIDI_MIME_RE.test(file.type || '');
+}
+
+function isAudioFile(file) {
+  return !isMidiFile(file) && ((file.type && file.type.startsWith('audio/')) || AUDIO_EXT_RE.test(file.name));
+}
+
+function parseMidiFile(buffer) {
+  const view = new DataView(buffer);
+  let offset = 0;
+  let order = 0;
+  let maxTick = 0;
+  const events = [];
+  let noteOnCount = 0;
+  const readId = (position, id) => {
+    for (let i = 0; i < id.length; i++) {
+      if (view.getUint8(position + i) !== id.charCodeAt(i)) return false;
+    }
+    return true;
+  };
+  const readByte = (limit) => {
+    if (offset >= limit) throw new Error('Unexpected end of MIDI data.');
+    return view.getUint8(offset++);
+  };
+  const readVarLength = (limit) => {
+    let value = 0;
+    for (let i = 0; i < 4; i++) {
+      const byte = readByte(limit);
+      value = (value << 7) | (byte & 0x7f);
+      if (!(byte & 0x80)) return value;
+    }
+    throw new Error('Invalid MIDI variable-length value.');
+  };
+  const pushEvent = (event, tick) => {
+    if (events.length >= MAX_MIDI_EVENTS) throw new Error('This MIDI file contains too many events to convert.');
+    events.push({ ...event, tick, order: order++ });
+  };
+
+  if (view.byteLength < 14 || !readId(0, 'MThd')) {
+    throw new Error('Invalid MIDI header.');
+  }
+  const headerLength = view.getUint32(4, false);
+  if (headerLength < 6 || 8 + headerLength > view.byteLength) {
+    throw new Error('Invalid MIDI header length.');
+  }
+  const format = view.getUint16(8, false);
+  const trackCount = view.getUint16(10, false);
+  const division = view.getUint16(12, false);
+  if (format > 1 || trackCount === 0 || (format === 0 && trackCount !== 1)) {
+    throw new Error('Only standard single- and multi-track MIDI files are supported.');
+  }
+  if (!division || (division & 0x8000)) {
+    throw new Error('SMPTE-timed MIDI files are not supported.');
+  }
+  offset = 8 + headerLength;
+
+  for (let track = 0; track < trackCount; track++) {
+    if (offset + 8 > view.byteLength || !readId(offset, 'MTrk')) {
+      throw new Error('Invalid MIDI track.');
+    }
+    const trackLength = view.getUint32(offset + 4, false);
+    offset += 8;
+    const trackEnd = offset + trackLength;
+    if (trackEnd > view.byteLength) throw new Error('Incomplete MIDI track data.');
+    let tick = 0;
+    let runningStatus = 0;
+
+    while (offset < trackEnd) {
+      tick += readVarLength(trackEnd);
+      maxTick = Math.max(maxTick, tick);
+      if (offset >= trackEnd) throw new Error('Incomplete MIDI event.');
+      let status = view.getUint8(offset);
+      if (status & 0x80) {
+        offset++;
+        runningStatus = status < 0xf0 ? status : 0;
+      } else {
+        if (!runningStatus) throw new Error('Invalid MIDI running status.');
+        status = runningStatus;
+      }
+
+      if (status === 0xff) {
+        const type = readByte(trackEnd);
+        const length = readVarLength(trackEnd);
+        if (offset + length > trackEnd) throw new Error('Incomplete MIDI metadata.');
+        if (type === 0x51 && length === 3) {
+          const tempo = (view.getUint8(offset) << 16) | (view.getUint8(offset + 1) << 8) | view.getUint8(offset + 2);
+          if (tempo > 0) pushEvent({ type: 'tempo', tempo }, tick);
+        }
+        offset += length;
+        continue;
+      }
+
+      if (status === 0xf0 || status === 0xf7) {
+        const length = readVarLength(trackEnd);
+        offset += length;
+        if (offset > trackEnd) throw new Error('Incomplete MIDI system-exclusive event.');
+        continue;
+      }
+      if (status >= 0xf0) throw new Error('Unsupported MIDI system event.');
+
+      const kind = status & 0xf0;
+      const channel = status & 0x0f;
+      const data1 = readByte(trackEnd);
+      const data2 = kind === 0xc0 || kind === 0xd0 ? 0 : readByte(trackEnd);
+      if (data1 > 0x7f || data2 > 0x7f) throw new Error('Invalid MIDI channel data.');
+      if (kind === 0x90 && data2 > 0) {
+        noteOnCount++;
+        if (noteOnCount > MAX_MIDI_NOTES) throw new Error('This MIDI file contains too many notes to convert.');
+        pushEvent({ type: 'noteOn', channel, note: data1, velocity: data2 }, tick);
+      } else if (kind === 0x80 || (kind === 0x90 && data2 === 0)) {
+        pushEvent({ type: 'noteOff', channel, note: data1 }, tick);
+      } else if (kind === 0xc0) {
+        pushEvent({ type: 'program', channel, program: data1 }, tick);
+      } else if (kind === 0xb0) {
+        pushEvent({ type: 'control', channel, controller: data1, value: data2 }, tick);
+      } else if (kind === 0xa0) {
+        pushEvent({ type: 'keyPressure', channel, note: data1, pressure: data2 }, tick);
+      } else if (kind === 0xd0) {
+        pushEvent({ type: 'channelPressure', channel, pressure: data1 }, tick);
+      } else if (kind === 0xe0) {
+        pushEvent({ type: 'pitchBend', channel, value: data1 | (data2 << 7) }, tick);
+      }
+    }
+    offset = trackEnd;
+  }
+
+  events.sort((a, b) => a.tick - b.tick || a.order - b.order);
+  const tempos = [{ tick: 0, tempo: 500000 }];
+  const activeNotes = new Map();
+  for (const event of events) {
+    if (event.type === 'tempo') {
+      const lastTempo = tempos[tempos.length - 1];
+      if (lastTempo.tick === event.tick) lastTempo.tempo = event.tempo;
+      else tempos.push({ tick: event.tick, tempo: event.tempo });
+    } else if (event.type === 'noteOn') {
+      const key = event.channel * 128 + event.note;
+      const queue = activeNotes.get(key) || [];
+      queue.push(event);
+      activeNotes.set(key, queue);
+    } else if (event.type === 'noteOff') {
+      const key = event.channel * 128 + event.note;
+      const queue = activeNotes.get(key);
+      if (!queue || !queue.length) continue;
+      queue.pop();
+      if (!queue.length) activeNotes.delete(key);
+    }
+  }
+  if (!noteOnCount) throw new Error('This MIDI file contains no playable notes.');
+
+  const finalTick = maxTick + Math.max(1, Math.floor(division / 16));
+  for (const queue of activeNotes.values()) {
+    for (const note of queue) pushEvent({ type: 'noteOff', channel: note.channel, note: note.note }, finalTick);
+  }
+  events.sort((a, b) => a.tick - b.tick || a.order - b.order);
+
+  let elapsed = 0;
+  for (let i = 1; i < tempos.length; i++) {
+    const previous = tempos[i - 1];
+    elapsed += (tempos[i].tick - previous.tick) * previous.tempo / (division * 1000000);
+    tempos[i].seconds = elapsed;
+  }
+  tempos[0].seconds = 0;
+  function secondsAt(tick) {
+    let low = 0, high = tempos.length - 1;
+    while (low < high) {
+      const middle = Math.ceil((low + high) / 2);
+      if (tempos[middle].tick <= tick) low = middle;
+      else high = middle - 1;
+    }
+    const tempo = tempos[low];
+    return tempo.seconds + (tick - tempo.tick) * tempo.tempo / (division * 1000000);
+  }
+
+  const timedEvents = events
+    .filter(event => event.type !== 'tempo')
+    .map(event => ({ ...event, time: secondsAt(event.tick) }));
+  const duration = secondsAt(finalTick) + 2;
+  if (!Number.isFinite(duration) || duration > MAX_MIDI_DURATION_SECONDS) {
+    throw new Error('MIDI duration exceeds the 10-minute conversion limit.');
+  }
+  return { events: timedEvents, duration };
+}
+
+const midiScriptPromises = new Map();
+
+function loadMidiScript(src) {
+  if (midiScriptPromises.has(src)) return midiScriptPromises.get(src);
+  const promise = new Promise((resolve, reject) => {
+    const script = document.createElement('script');
+    script.src = src;
+    script.async = true;
+    script.onload = resolve;
+    script.onerror = () => reject(new Error(`Unable to load the MIDI synthesis engine: ${src}`));
+    document.head.appendChild(script);
+  }).catch(error => {
+    midiScriptPromises.delete(src);
+    throw error;
+  });
+  midiScriptPromises.set(src, promise);
+  return promise;
+}
+
+async function getMidiSynthesizer() {
+  if (!midiSynthesizerPromise) {
+    const version = MIDI_SYNTH_VERSION;
+    const fluidsynthUrl = `https://cdn.jsdelivr.net/npm/js-synthesizer@${version}/externals/libfluidsynth-2.4.6.js`;
+    const synthesizerUrl = `https://cdn.jsdelivr.net/npm/js-synthesizer@${version}/dist/js-synthesizer.min.js`;
+    midiSynthesizerPromise = (async () => {
+      await loadMidiScript(fluidsynthUrl);
+      await loadMidiScript(synthesizerUrl);
+      if (!window.JSSynth || typeof window.JSSynth.waitForReady !== 'function') {
+        throw new Error('The MIDI synthesis engine did not initialize.');
+      }
+      await window.JSSynth.waitForReady();
+      const synth = new window.JSSynth.Synthesizer();
+      synth.init(MIDI_SAMPLE_RATE);
+      try {
+        const response = await fetch(MIDI_SOUNDFONT_URL);
+        if (!response.ok) throw new Error(`Unable to load the MIDI SoundFont (${response.status}).`);
+        const soundfontId = await synth.loadSFont(await response.arrayBuffer());
+        if (!soundfontId) throw new Error('The MIDI SoundFont could not be loaded.');
+        return { synth, soundfontId };
+      } catch (error) {
+        synth.close();
+        throw error;
+      }
+    })().catch(error => {
+      midiSynthesizerPromise = null;
+      throw error;
+    });
+  }
+  return midiSynthesizerPromise;
+}
+
+function resetMidiSynthesizer(synth, soundfontId) {
+  synth.midiAllSoundsOff();
+  synth.midiSystemReset();
+  for (let channel = 0; channel < 16; channel++) {
+    synth.midiSFontSelect(channel, soundfontId);
+    synth.midiSetChannelType(channel, channel === 9);
+  }
+  synth.setGain(0.7);
+}
+
+function applyMidiEvent(synth, event) {
+  switch (event.type) {
+    case 'noteOn':
+      synth.midiNoteOn(event.channel, event.note, event.velocity);
+      break;
+    case 'noteOff':
+      synth.midiNoteOff(event.channel, event.note);
+      break;
+    case 'program':
+      synth.midiProgramChange(event.channel, event.program);
+      break;
+    case 'control':
+      synth.midiControl(event.channel, event.controller, event.value);
+      break;
+    case 'keyPressure':
+      synth.midiKeyPressure(event.channel, event.note, event.pressure);
+      break;
+    case 'channelPressure':
+      synth.midiChannelPressure(event.channel, event.pressure);
+      break;
+    case 'pitchBend':
+      synth.midiPitchBend(event.channel, event.value);
+      break;
+  }
+}
+
+async function renderMidiToWav(synth, midi, onProgress) {
+  const frameCount = Math.ceil(midi.duration * MIDI_SAMPLE_RATE);
+  const dataLength = frameCount * 4;
+  const buffer = new ArrayBuffer(44 + dataLength);
+  const view = new DataView(buffer);
+  const writeText = (offset, text) => {
+    for (let i = 0; i < text.length; i++) view.setUint8(offset + i, text.charCodeAt(i));
+  };
+  writeText(0, 'RIFF');
+  view.setUint32(4, 36 + dataLength, true);
+  writeText(8, 'WAVE');
+  writeText(12, 'fmt ');
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, 2, true);
+  view.setUint32(24, MIDI_SAMPLE_RATE, true);
+  view.setUint32(28, MIDI_SAMPLE_RATE * 4, true);
+  view.setUint16(32, 4, true);
+  view.setUint16(34, 16, true);
+  writeText(36, 'data');
+  view.setUint32(40, dataLength, true);
+
+  const blockSize = 4096;
+  const left = new Float32Array(blockSize);
+  const right = new Float32Array(blockSize);
+  let frame = 0;
+  let eventIndex = 0;
+  let lastYieldFrame = 0;
+  let lastReportedProgress = 0;
+  try {
+    while (frame < frameCount) {
+      while (eventIndex < midi.events.length && Math.round(midi.events[eventIndex].time * MIDI_SAMPLE_RATE) <= frame) {
+        applyMidiEvent(synth, midi.events[eventIndex++]);
+      }
+      const nextEventFrame = eventIndex < midi.events.length
+        ? Math.round(midi.events[eventIndex].time * MIDI_SAMPLE_RATE)
+        : frameCount;
+      const framesToRender = Math.min(blockSize, frameCount - frame, Math.max(1, nextEventFrame - frame));
+      const leftBlock = left.subarray(0, framesToRender);
+      const rightBlock = right.subarray(0, framesToRender);
+      leftBlock.fill(0);
+      rightBlock.fill(0);
+      synth.render([leftBlock, rightBlock]);
+
+      let outputOffset = 44 + frame * 4;
+      for (let i = 0; i < framesToRender; i++) {
+        const leftSample = clamp(leftBlock[i], -1, 1);
+        const rightSample = clamp(rightBlock[i], -1, 1);
+        view.setInt16(outputOffset, leftSample < 0 ? leftSample * 0x8000 : leftSample * 0x7fff, true);
+        view.setInt16(outputOffset + 2, rightSample < 0 ? rightSample * 0x8000 : rightSample * 0x7fff, true);
+        outputOffset += 4;
+      }
+      frame += framesToRender;
+      if (frame - lastYieldFrame >= MIDI_SAMPLE_RATE / 2) {
+        const progress = Math.min(99, Math.floor(frame / frameCount * 20) * 5);
+        if (progress > lastReportedProgress) {
+          onProgress(progress);
+          lastReportedProgress = progress;
+        }
+        await new Promise(resolve => setTimeout(resolve, 0));
+        lastYieldFrame = frame;
+      }
+    }
+  } finally {
+    synth.midiAllSoundsOff();
+  }
+  return new Blob([buffer], { type: 'audio/wav' });
+}
+
+async function convertMidiToAudioFile(file) {
+  const conversion = midiConversionQueue.then(async () => {
+    const title = titleFromFilename(file.name);
+    const updateProgress = progress => toast(`Converting "${title}" from MIDI to audio... ${progress}%`, 0, true);
+    toast(`Converting "${title}" from MIDI to audio...`, 0, true);
+    await Promise.race([
+      new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+      new Promise(resolve => setTimeout(resolve, 100)),
+    ]);
+    const midi = parseMidiFile(await file.arrayBuffer());
+    const { synth, soundfontId } = await getMidiSynthesizer();
+    resetMidiSynthesizer(synth, soundfontId);
+    return renderMidiToWav(synth, midi, updateProgress);
+  });
+  midiConversionQueue = conversion.catch(() => {});
+  const audio = await conversion;
+  const stem = file.name.replace(/\.(mid|midi)$/i, '') || 'MIDI recording';
+  return new File([audio], `${stem}.wav`, {
+    type: 'audio/wav',
+    lastModified: file.lastModified,
+  });
+}
+
+async function deleteUserDisc(id) {
+  const db = await openUserDB();
+  await new Promise((resolve, reject) => {
+    const tx = db.transaction(USER_DB_STORE, 'readwrite');
+    tx.objectStore(USER_DB_STORE).delete(id);
+    tx.oncomplete = resolve;
+    tx.onerror = () => reject(tx.error);
+  });
 }
 
 /* ---------------------------------------------------------
@@ -248,45 +716,160 @@ const topbar = $('.topbar');
 const shelfEl = $('#shelf'), deckEl = $('#deck'), turntable = $('#turntable');
 const arm = $('#arm'), armBase = $('#armBase'), armRest = $('#armRest');
 const platterWrap = $('#platterWrap'), recordSlot = $('#recordSlot'), platterRecord = $('#platterRecord');
+const levelMeter = $('#ttLevelMeter'), levelMeterToggle = $('#ttMeterToggle');
+const levelMeterModeToggle = $('#ttMeterModeToggle');
+const levelMeterPreFxIcon = $('#ttMeterPreFxIcon'), levelMeterPostFxIcon = $('#ttMeterPostFxIcon');
+const levelMeterChannels = ['ttMeterLeft', 'ttMeterRight'].map((id) => {
+  const meter = $(`#${id}`);
+  return { meter, segments: meter ? Array.from(meter.querySelectorAll('.tt-meter-segment')) : [] };
+});
 const nowSleeve = $('#nowSleeve');
 const lcdState = $('#lcdState'), lcdTitle = $('#lcdTitle');
 const seek = $('#seek'), vol = $('#vol'), tCur = $('#tCur'), tDur = $('#tDur');
+const speedEl = $('#speed'), speedReset = $('#speedReset');
 const btnPlay = $('#btnPlay'), btnStop = $('#btnStop'), btnEject = $('#btnEject');
 const overlay = $('#overlay'), backdrop = $('#backdrop'), hero = $('#hero'), heroFront = $('#heroFront'), heroVinyl = $('#heroVinyl');
 const heroUI = $('#heroUI'), heroHint = $('#heroHint'), heroCancel = $('#heroCancel');
 const toastEl = $('#toast');
 const btnPreview = $('#btnPreview'), previewState = $('#previewState');
+const btnUploadAudio = $('#btnUploadAudio'), userAudioInput = $('#userAudioInput');
 
 platterRecord.innerHTML = vinylInner();
 heroVinyl.innerHTML = vinylInner();
 
 let toastTimer;
-function toast(msg) {
-  toastEl.textContent = msg; toastEl.classList.add('show');
-  clearTimeout(toastTimer); toastTimer = setTimeout(() => toastEl.classList.remove('show'), CFG.animations.toastDurationMs);
+function toast(msg, duration = CFG.animations.toastDurationMs, loading = false) {
+  toastEl.textContent = msg;
+  toastEl.classList.add('show');
+  toastEl.classList.toggle('is-loading', loading);
+  if (loading) toastEl.setAttribute('aria-busy', 'true');
+  else toastEl.removeAttribute('aria-busy');
+  clearTimeout(toastTimer);
+  toastTimer = duration > 0
+    ? setTimeout(() => toastEl.classList.remove('show'), duration)
+    : null;
 }
 
 /* ---------------------------------------------------------
    Record Shelf
    --------------------------------------------------------- */
+function createSlotElement(a, i) {
+  const slot = document.createElement('div');
+  slot.className = 'slot' + (a.isUser ? ' is-user' : '');
+  slot.style.setProperty('--i', i);
+  slot.innerHTML = `<button type="button" class="sleeve" aria-label="Select sleeve ${escapeAttr(a.title)} by ${escapeAttr(a.artist)}">${coverMarkup(a)}</button>
+                    <span class="sleeve-tag">${escapeAttr(a.title)}</span>`;
+  const btn = slot.firstElementChild;
+  btn.addEventListener('click', () => pick(a, slot, btn));
+  btn.addEventListener('mouseenter', () => { hoveredAlbum = a; syncPreview(); });
+  btn.addEventListener('mouseleave', () => { if (hoveredAlbum === a) { hoveredAlbum = null; syncPreview(); } });
+  btn.addEventListener('focus', () => { hoveredAlbum = a; syncPreview(); });
+  btn.addEventListener('blur', () => { if (hoveredAlbum === a) { hoveredAlbum = null; syncPreview(); } });
+
+  if (a.isUser) {
+    const rm = document.createElement('button');
+    rm.type = 'button';
+    rm.className = 'slot-remove';
+    rm.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 7h16M10 11v6m4-6v6M6 7l1 14h10l1-14M9 7V4h6v3" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+    rm.setAttribute('aria-label', `Remove ${a.title}`);
+    rm.title = 'Remove track';
+    rm.addEventListener('click', async (e) => {
+      e.stopPropagation();
+      if ((deck.album && deck.album.id === a.id) || (sel && sel.album && sel.album.id === a.id)) {
+        toast('Eject this disc before removing it.');
+        return;
+      }
+      try {
+        await deleteUserDisc(a.id);
+        if (a.src && a.src.startsWith('blob:')) URL.revokeObjectURL(a.src);
+        if (hoveredAlbum === a) { hoveredAlbum = null; syncPreview(); }
+        slot.remove();
+        toast(`Removed "${a.title}".`);
+      } catch {
+        toast('Unable to remove track.');
+      }
+    });
+    slot.appendChild(rm);
+  }
+  return slot;
+}
+
 function renderShelf(discs) {
   shelfEl.innerHTML = '';
   if (!discs.length) {
-    shelfEl.innerHTML = `<p class="shelf-empty">No audio discs found in <code>${escapeAttr(DISCS_DIR)}</code>. Add audio files and list them in <code>${escapeAttr(DISCS_MANIFEST)}</code>.</p>`;
+    shelfEl.innerHTML = `<p class="shelf-empty">No audio discs found. Drop audio or MIDI files here or click <strong>+ ADD AUDIO</strong>.</p>`;
     return;
   }
   discs.forEach((a, i) => {
-    const slot = document.createElement('div');
-    slot.className = 'slot'; slot.style.setProperty('--i', i);
-    slot.innerHTML = `<button type="button" class="sleeve" aria-label="Select sleeve ${escapeAttr(a.title)} by ${escapeAttr(a.artist)}">${coverMarkup(a)}</button>
-                      <span class="sleeve-tag">${escapeAttr(a.title)}</span>`;
-    const btn = slot.firstElementChild;
-    btn.addEventListener('click', () => pick(a, slot, btn));
-    btn.addEventListener('mouseenter', () => { hoveredAlbum = a; syncPreview(); });
-    btn.addEventListener('mouseleave', () => { if (hoveredAlbum === a) { hoveredAlbum = null; syncPreview(); } });
-    btn.addEventListener('focus', () => { hoveredAlbum = a; syncPreview(); });
-    btn.addEventListener('blur', () => { if (hoveredAlbum === a) { hoveredAlbum = null; syncPreview(); } });
-    shelfEl.appendChild(slot);
+    shelfEl.appendChild(createSlotElement(a, i));
+  });
+}
+
+async function handleUserAudioFiles(fileList) {
+  const files = Array.from(fileList || []).filter(file => isAudioFile(file) || isMidiFile(file));
+  if (!files.length) {
+    toast('Please drop audio files or MIDI files.');
+    return;
+  }
+  const emptyMsg = shelfEl.querySelector('.shelf-empty');
+  if (emptyMsg) emptyMsg.remove();
+
+  const addedTitles = [];
+  for (const file of files) {
+    try {
+      const playableFile = isMidiFile(file) ? await convertMidiToAudioFile(file) : file;
+      const disc = await saveUserDisc(playableFile);
+      const idx = shelfEl.querySelectorAll('.slot').length;
+      shelfEl.appendChild(createSlotElement(disc, Math.min(idx, 6)));
+      addedTitles.push(titleFromFilename(file.name));
+    } catch (error) {
+      console.error(`Unable to convert or save "${file.name}".`, error);
+      toast(`Could not convert or save "${file.name}".`);
+    }
+  }
+  if (addedTitles.length === 1) {
+    toast(`Added "${addedTitles[0]}" to shelf.`);
+  } else if (addedTitles.length > 1) {
+    toast(`Added ${addedTitles.length} tracks to shelf.`);
+  }
+}
+
+if (btnUploadAudio && userAudioInput) {
+  btnUploadAudio.addEventListener('click', () => userAudioInput.click());
+  userAudioInput.addEventListener('change', () => {
+    if (userAudioInput.files && userAudioInput.files.length) {
+      handleUserAudioFiles(userAudioInput.files);
+      userAudioInput.value = '';
+    }
+  });
+}
+
+if (shelfEl) {
+  let dragDepth = 0;
+  shelfEl.addEventListener('dragenter', (e) => {
+    if (e.dataTransfer && Array.from(e.dataTransfer.types || []).includes('Files')) {
+      e.preventDefault();
+      dragDepth++;
+      shelfEl.classList.add('is-dragover');
+    }
+  });
+  shelfEl.addEventListener('dragover', (e) => {
+    if (e.dataTransfer && Array.from(e.dataTransfer.types || []).includes('Files')) {
+      e.preventDefault();
+      e.dataTransfer.dropEffect = 'copy';
+    }
+  });
+  shelfEl.addEventListener('dragleave', () => {
+    dragDepth = Math.max(0, dragDepth - 1);
+    if (dragDepth === 0) shelfEl.classList.remove('is-dragover');
+  });
+  shelfEl.addEventListener('drop', (e) => {
+    e.preventDefault();
+    dragDepth = 0;
+    shelfEl.classList.remove('is-dragover');
+    if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length) {
+      handleUserAudioFiles(e.dataTransfer.files);
+    }
   });
 }
 
@@ -300,6 +883,150 @@ let playerStopped = false;
 vol.value = clamp(CFG.playback.defaultVolume, 0, 100);
 audio.volume = vol.value / 100;
 const fx = typeof window.createPlayerFX === 'function' ? window.createPlayerFX(audio) : null;
+let levelMeterEnabled = false;
+let levelMeterAnalyser = null;
+let levelMeterSamples = null;
+let levelMeterAnimation = 0;
+let levelMeterValues = [0, 0];
+let levelMeterMode = 'post';
+
+function renderLevelMeter(leftValue, rightValue) {
+  [leftValue, rightValue].forEach((value, channelIndex) => {
+    const channel = levelMeterChannels[channelIndex];
+    const activeSegments = Math.ceil(value * channel.segments.length);
+    channel.segments.forEach((segment, index) => {
+      segment.classList.toggle('is-lit', index < activeSegments);
+    });
+    if (channel.meter) {
+      channel.meter.setAttribute('aria-valuenow', String(Math.round(value * 100)));
+    }
+  });
+}
+
+function readLevelMeterChannel(analyser, samples, previousValue) {
+  analyser.getByteTimeDomainData(samples);
+  let sumSquares = 0;
+  for (let i = 0; i < samples.length; i += 1) {
+    const sample = (samples[i] - 128) / 128;
+    sumSquares += sample * sample;
+  }
+  const rms = Math.sqrt(sumSquares / samples.length);
+  const decibels = 20 * Math.log10(Math.max(rms, 0.00001));
+  const target = rms < 0.008 ? 0 : clamp((decibels + 50) / 50, 0, 1);
+  return previousValue + (target - previousValue) * (target > previousValue ? 0.55 : 0.18);
+}
+
+function getLevelMeterData(mode) {
+  const analyser = fx && typeof fx.getAnalyser === 'function' ? fx.getAnalyser(mode) : null;
+  if (!analyser || !analyser.left || !analyser.right) {
+    throw new Error('The Web Audio analyser is unavailable.');
+  }
+  return {
+    analyser,
+    samples: {
+      left: new Uint8Array(analyser.left.fftSize),
+      right: new Uint8Array(analyser.right.fftSize),
+    },
+  };
+}
+
+function updateLevelMeterModeControl() {
+  if (!levelMeterModeToggle || !levelMeterPreFxIcon || !levelMeterPostFxIcon) return;
+  const isPostFx = levelMeterMode === 'post';
+  levelMeterModeToggle.setAttribute('aria-checked', String(isPostFx));
+  levelMeterModeToggle.setAttribute(
+    'aria-label',
+    isPostFx ? 'Meter mode is post-FX. Switch to pre-FX.' : 'Meter mode is pre-FX. Switch to post-FX.'
+  );
+  levelMeterPreFxIcon.classList.toggle('is-selected', !isPostFx);
+  levelMeterPostFxIcon.classList.toggle('is-selected', isPostFx);
+}
+
+function setLevelMeterMode(mode) {
+  if (mode === levelMeterMode) return;
+  let meterData = null;
+  if (levelMeterEnabled) {
+    try {
+      meterData = getLevelMeterData(mode);
+    } catch (error) {
+      console.error(`Unable to switch the level meter to ${mode}-FX.`, error);
+      toast('Unable to change level meter mode.');
+      return;
+    }
+  }
+
+  levelMeterMode = mode;
+  if (meterData) {
+    levelMeterAnalyser = meterData.analyser;
+    levelMeterSamples = meterData.samples;
+    levelMeterValues = [0, 0];
+    renderLevelMeter(0, 0);
+  }
+  updateLevelMeterModeControl();
+}
+
+function updateLevelMeter() {
+  if (!levelMeterEnabled || !levelMeterAnalyser || !levelMeterSamples) return;
+  if (audio.paused || audio.ended || deck.mode === 'empty') {
+    levelMeterValues = [0, 0];
+    renderLevelMeter(0, 0);
+    levelMeterAnimation = requestAnimationFrame(updateLevelMeter);
+    return;
+  }
+  levelMeterValues[0] = readLevelMeterChannel(levelMeterAnalyser.left, levelMeterSamples.left, levelMeterValues[0]);
+  levelMeterValues[1] = readLevelMeterChannel(levelMeterAnalyser.right, levelMeterSamples.right, levelMeterValues[1]);
+  renderLevelMeter(levelMeterValues[0], levelMeterValues[1]);
+  levelMeterAnimation = requestAnimationFrame(updateLevelMeter);
+}
+
+function setLevelMeterEnabled(enabled) {
+  if (!levelMeterToggle || !levelMeter) return;
+  if (enabled === levelMeterEnabled) return;
+
+  if (enabled) {
+    try {
+      const meterData = getLevelMeterData(levelMeterMode);
+      levelMeterAnalyser = meterData.analyser;
+      levelMeterSamples = meterData.samples;
+      levelMeterValues = [0, 0];
+      levelMeterEnabled = true;
+      levelMeter.classList.remove('is-off');
+      levelMeterToggle.classList.add('is-on');
+      levelMeterToggle.setAttribute('aria-pressed', 'true');
+      levelMeterToggle.setAttribute('aria-label', 'Disable stereo level meter');
+      levelMeterAnimation = requestAnimationFrame(updateLevelMeter);
+    } catch (error) {
+      levelMeterAnalyser = null;
+      levelMeterSamples = null;
+      console.error('Unable to enable the turntable level meter.', error);
+      toast('Audio level meter is unavailable.');
+    }
+    return;
+  }
+
+  levelMeterEnabled = false;
+  if (levelMeterAnimation) cancelAnimationFrame(levelMeterAnimation);
+  levelMeterAnimation = 0;
+  levelMeterAnalyser = null;
+  levelMeterSamples = null;
+  levelMeterValues = [0, 0];
+  levelMeter.classList.add('is-off');
+  levelMeterToggle.classList.remove('is-on');
+  levelMeterToggle.setAttribute('aria-pressed', 'false');
+  levelMeterToggle.setAttribute('aria-label', 'Enable stereo level meter');
+  renderLevelMeter(0, 0);
+}
+
+if (levelMeterToggle) {
+  levelMeterToggle.addEventListener('click', () => {
+    setLevelMeterEnabled(!levelMeterEnabled);
+  });
+}
+if (levelMeterModeToggle) {
+  levelMeterModeToggle.addEventListener('click', () => {
+    setLevelMeterMode(levelMeterMode === 'post' ? 'pre' : 'post');
+  });
+}
 
 const blockedDiscSound = new Audio('assets/sounds/ui/soft_glass.mp3');
 blockedDiscSound.preload = 'auto';
@@ -316,9 +1043,12 @@ function playBlockedDiscSound() {
 const REST = CFG.playback.restingArmAngle;
 const SPIN = CFG.playback.spinSpeedDegPerSec;
 const MIN_RATE = CFG.playback.minPlaybackRate;
+const SEEK_RETURN_MS = 700;
 let g = null;
 let armAngle = REST, spin = 0, rot = 0;
+let pitchRate = 1.0;
 let busy = false, dragging = false;
+let seekReturn = null;
 let ejectInProgress = false;
 let playStartAt = 0;
 let audioStartTimer = null;
@@ -357,6 +1087,11 @@ const LCD = { empty:'NO DISC', ready:'READY', dropping:'STARTING…', playing:'P
 function setBusy(v) { busy = v; ui(); }
 function setMode(m) {
   if (m !== 'playing') clearAudioStartTimer();
+  if (m === 'returning' && deck.mode !== 'returning') {
+    seekReturn = { startProgress: Number(seek.value) / 1000, startedAt: performance.now() };
+  } else if (m !== 'returning') {
+    seekReturn = null;
+  }
   deck.mode = m;
   ui();
 }
@@ -377,7 +1112,7 @@ function ui() {
       stopPreview();
     }
   }
-  seek.disabled = !loaded || !deck.ready || deck.error;
+  seek.disabled = !loaded || !deck.ready || deck.error || deck.mode === 'returning';
   if (deck.error) {
     lcdState.textContent = 'LOAD ERROR';
   } else {
@@ -391,7 +1126,7 @@ function beginAudioPlayback() {
   const tempoDelay = Math.max(0, CFG.playback.realTempoDelayMs || 0);
   playStartAt = performance.now();
   audio.muted = false;
-  audio.playbackRate = tempoDelay > 0 ? MIN_RATE : clamp(spin / SPIN, MIN_RATE, 1);
+  audio.playbackRate = tempoDelay > 0 ? MIN_RATE * pitchRate : clamp(spin / SPIN, MIN_RATE, 1.5);
   audio.play().catch(() => {
     toast('Playback was blocked by the browser — click Play.');
     setMode('ready');
@@ -420,7 +1155,7 @@ function frame(now) {
     arm.classList.toggle('is-lifted', mode === 'paused' || (mode !== 'playing' && mode !== 'empty' && dist > 2.5));
 
     // Platter rotation
-    const targetSpin = (mode === 'playing' || mode === 'dropping') ? SPIN : 0;
+    const targetSpin = (mode === 'playing' || mode === 'dropping') ? SPIN * pitchRate : 0;
     const accel = targetSpin > spin ? CFG.playback.platterAccel : CFG.playback.platterDecel;
     spin += (targetSpin - spin) * (1 - Math.exp(-accel * dt));
     if (spin < .05) spin = 0;
@@ -450,14 +1185,14 @@ function frame(now) {
       if (tempoDelay > 0 && playStartAt > 0) {
         const elapsed = now - playStartAt;
         const p = clamp(elapsed / tempoDelay, 0, 1);
-        audio.playbackRate = MIN_RATE + (1 - MIN_RATE) * p;
+        audio.playbackRate = (MIN_RATE + (1 - MIN_RATE) * p) * pitchRate;
       } else {
-        audio.playbackRate = clamp(spin / SPIN, MIN_RATE, 1);
+        audio.playbackRate = clamp(spin / SPIN, MIN_RATE, 1.5);
       }
       if (!audioStartTimer && audio.paused && !audio.ended && deck.ready) audio.play().catch(() => {});
     } else if (mode === 'paused' || mode === 'returning') {
       if (!audio.paused) {
-        audio.playbackRate = clamp(spin / SPIN, MIN_RATE, 1);
+        audio.playbackRate = clamp(spin / SPIN, MIN_RATE, 1.5);
         if (spin < SPIN * .31) audio.pause();
       }
       if (mode === 'returning' && dist < .5 && spin < 4) {
@@ -467,11 +1202,21 @@ function frame(now) {
     }
 
     // Progress bar
-    if (!dragging && dur) {
-      seek.value = prog * 1000;
-      seek.style.setProperty('--p', (prog * 100).toFixed(2) + '%');
+    let displayedProgress = prog;
+    if (mode === 'returning') {
+      if (seekReturn) {
+        const progress = clamp((now - seekReturn.startedAt) / SEEK_RETURN_MS, 0, 1);
+        const eased = 1 - Math.pow(1 - progress, 3);
+        displayedProgress = seekReturn.startProgress * (1 - eased);
+      } else {
+        displayedProgress = 0;
+      }
     }
-    const sec = Math.floor(audio.currentTime || 0);
+    if (!dragging && dur) {
+      seek.value = displayedProgress * 1000;
+      seek.style.setProperty('--p', (displayedProgress * 100).toFixed(2) + '%');
+    }
+    const sec = Math.floor(mode === 'returning' ? displayedProgress * dur : audio.currentTime || 0);
     if (sec !== lastSec) { lastSec = sec; tCur.textContent = fmt(sec); }
   }
   requestAnimationFrame(frame);
@@ -513,8 +1258,50 @@ vol.addEventListener('input', () => {
   audio.volume = vol.value / 100;
   previewAudio.volume = vol.value / 100;
   vol.style.setProperty('--p', vol.value + '%');
+
+function setPitchRate(rate) {
+  pitchRate = clamp(rate, 0.5, 1.5);
+  if (speedEl) {
+    const val = Math.round(pitchRate * 100);
+    speedEl.value = String(val);
+    speedEl.style.setProperty('--p', (((val - 50) / 100) * 100).toFixed(2) + '%');
+  }
+  if (speedReset) {
+    speedReset.textContent = pitchRate.toFixed(2) + '×';
+    speedReset.classList.toggle('is-modified', Math.abs(pitchRate - 1) > 0.005);
+  }
+  if (turntable) turntable.dataset.speed = String(pitchRate);
+}
+if (speedEl) {
+  speedEl.addEventListener('input', () => setPitchRate(parseFloat(speedEl.value) / 100));
+}
+if (speedReset) {
+  speedReset.addEventListener('click', () => setPitchRate(1.0));
+}
+setPitchRate(1.0);
 });
 vol.style.setProperty('--p', vol.value + '%');
+
+function setPitchRate(rate) {
+  pitchRate = clamp(rate, 0.5, 1.5);
+  if (speedEl) {
+    const val = Math.round(pitchRate * 100);
+    speedEl.value = String(val);
+    speedEl.style.setProperty('--p', (((val - 50) / 100) * 100).toFixed(2) + '%');
+  }
+  if (speedReset) {
+    speedReset.textContent = pitchRate.toFixed(2) + '×';
+    speedReset.classList.toggle('is-modified', Math.abs(pitchRate - 1) > 0.005);
+  }
+  if (turntable) turntable.dataset.speed = String(pitchRate);
+}
+if (speedEl) {
+  speedEl.addEventListener('input', () => setPitchRate(parseFloat(speedEl.value) / 100));
+}
+if (speedReset) {
+  speedReset.addEventListener('click', () => setPitchRate(1.0));
+}
+setPitchRate(1.0);
 
 seek.addEventListener('pointerdown', () => { dragging = true; });
 addEventListener('pointerup', () => { dragging = false; });

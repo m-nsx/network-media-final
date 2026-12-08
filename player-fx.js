@@ -380,15 +380,18 @@ window.createPlayerFX = function createPlayerFX(audio) {
   const addWrap = document.getElementById('fxAddWrap');
   const addBtn = document.getElementById('fxAddBtn');
   const addMenu = document.getElementById('fxAddMenu');
+  const footer = document.querySelector('.footer');
   const emptyState = document.getElementById('fxEmptyState');
   const modulesEl = document.getElementById('fxModules');
 
   if (!rack || !modulesEl) {
-    return { ensureContext() {} };
+    return { ensureContext() {}, getAnalyser() { return null; } };
   }
 
   let ctx = null;
   let source = null;
+  let preFxAnalyserTap = null;
+  let postFxAnalyserTap = null;
   let nextId = 1;
   const modules = [];
 
@@ -418,12 +421,15 @@ window.createPlayerFX = function createPlayerFX(audio) {
   function rebuildChain() {
     if (!ctx || !source) return;
     try { source.disconnect(); } catch {}
+    disconnectAnalyserTap(preFxAnalyserTap);
+    disconnectAnalyserTap(postFxAnalyserTap);
     modules.forEach((mod) => {
       if (mod.dsp && mod.dsp.output) {
         try { mod.dsp.output.disconnect(); } catch {}
       }
     });
 
+    if (preFxAnalyserTap) connectAnalyserTap(preFxAnalyserTap, source);
     let prev = source;
     modules.forEach((mod) => {
       if (!mod.bypassed && mod.dsp) {
@@ -432,6 +438,54 @@ window.createPlayerFX = function createPlayerFX(audio) {
       }
     });
     prev.connect(ctx.destination);
+    if (postFxAnalyserTap) connectAnalyserTap(postFxAnalyserTap, prev);
+  }
+
+  function createAnalyserTap(audioContext) {
+    const tap = {
+      splitter: audioContext.createChannelSplitter(2),
+      mute: audioContext.createGain(),
+      left: audioContext.createAnalyser(),
+      right: audioContext.createAnalyser(),
+    };
+    tap.mute.gain.value = 0;
+    [tap.left, tap.right].forEach((node) => {
+      node.fftSize = 512;
+      node.smoothingTimeConstant = 0.72;
+    });
+    return tap;
+  }
+
+  function disconnectAnalyserTap(tap) {
+    if (!tap) return;
+    [tap.splitter, tap.mute, tap.left, tap.right].forEach((node) => {
+      try { node.disconnect(); } catch {}
+    });
+  }
+
+  function connectAnalyserTap(tap, input) {
+    input.connect(tap.splitter);
+    tap.splitter.connect(tap.left, 0);
+    tap.splitter.connect(tap.right, 1);
+    tap.left.connect(tap.mute);
+    tap.right.connect(tap.mute);
+    tap.mute.connect(ctx.destination);
+  }
+
+  function getAnalyser(position = 'post') {
+    if (position !== 'pre' && position !== 'post') {
+      throw new TypeError(`Unknown level meter position: ${position}`);
+    }
+    const audioContext = ensureContext();
+    if (!audioContext) return null;
+    let tap = position === 'pre' ? preFxAnalyserTap : postFxAnalyserTap;
+    if (!tap) {
+      tap = createAnalyserTap(audioContext);
+      if (position === 'pre') preFxAnalyserTap = tap;
+      else postFxAnalyserTap = tap;
+      rebuildChain();
+    }
+    return { left: tap.left, right: tap.right };
   }
 
   function updateHeader() {
@@ -501,7 +555,7 @@ window.createPlayerFX = function createPlayerFX(audio) {
     const btnRemove = document.createElement('button');
     btnRemove.type = 'button';
     btnRemove.className = 'fx-mod-btn fx-mod-remove';
-    btnRemove.textContent = '×';
+    btnRemove.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 7h16M10 11v6m4-6v6M6 7l1 14h10l1-14M9 7V4h6v3" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>';
     btnRemove.setAttribute('aria-label', `Remove ${def.name}`);
     btnRemove.addEventListener('click', () => removeModule(mod.id));
 
@@ -650,13 +704,35 @@ window.createPlayerFX = function createPlayerFX(audio) {
     const context = ctx;
     ctx = null;
     source = null;
+    preFxAnalyserTap = null;
+    postFxAnalyserTap = null;
     context.close().catch((error) => {
       console.error('Unable to close player effects audio context.', error);
     });
   }
 
   function setMenuOpen(open) {
-    addMenu.hidden = !open;
+    if (open) {
+      const buttonRect = addBtn.getBoundingClientRect();
+      addMenu.hidden = false;
+      const menuHeight = addMenu.getBoundingClientRect().height;
+      let spaceBelow = window.innerHeight - buttonRect.bottom;
+      if (footer) {
+        spaceBelow = Math.min(spaceBelow, footer.getBoundingClientRect().top - buttonRect.bottom);
+      }
+      const opensUp = spaceBelow < menuHeight + 6;
+      addMenu.classList.toggle('is-open-up', opensUp);
+      const spaceAbove = buttonRect.top - 6;
+      if (opensUp && spaceAbove < menuHeight) {
+        addMenu.style.maxHeight = `${Math.max(0, spaceAbove)}px`;
+      } else {
+        addMenu.style.removeProperty('max-height');
+      }
+    } else {
+      addMenu.hidden = true;
+      addMenu.classList.remove('is-open-up');
+      addMenu.style.removeProperty('max-height');
+    }
     addBtn.setAttribute('aria-expanded', String(open));
   }
 
@@ -690,6 +766,6 @@ window.createPlayerFX = function createPlayerFX(audio) {
 
   updateHeader();
 
-  return { ensureContext, dispose };
+  return { ensureContext, getAnalyser, dispose };
 };
 })();
