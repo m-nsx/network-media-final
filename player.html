@@ -5,6 +5,11 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>✦ 𝐌𝐍𝐒𝐗 ✦</title>
     <meta name="description" content="Choose a sleeve, pull out the disc, place it on the turntable, and start playback. An interactive animated vinyl room.">
+    <script>
+        if (new URLSearchParams(window.location.search).get('theme') === 'skeuomorphic') {
+            document.documentElement.classList.add('skeuomorphic-theme');
+        }
+    </script>
     <link rel="stylesheet" href="styles.css">
     <script src="high-contrast.js"></script>
     <script src="navbar.js" defer></script>

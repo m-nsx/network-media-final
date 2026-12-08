@@ -104,12 +104,18 @@
             image.style.display = 'block';
             image.style.width = '100px';
             image.style.height = 'auto';
+            const secretLink = document.createElement('a');
+            secretLink.href = new URL('player.html?theme=skeuomorphic', window.location.href).href;
+            secretLink.setAttribute('aria-label', 'Open player with the skeuomorphic theme');
+            secretLink.style.display = 'block';
+            secretLink.style.lineHeight = '0';
+            secretLink.append(image);
 
             document.title = '';
             document.documentElement.classList.remove('is-loading', 'is-exiting');
             document.documentElement.style.backgroundColor = '#000';
             document.documentElement.style.minHeight = '100%';
-            document.body.replaceChildren(image);
+            document.body.replaceChildren(secretLink);
             document.body.style.backgroundColor = '#000';
             document.body.style.display = 'grid';
             document.body.style.minHeight = '100vh';
