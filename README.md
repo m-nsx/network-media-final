@@ -1,3 +1,5 @@
+<div align="center">
+
 # MNSX Music Website
 
 ![HTML5](https://img.shields.io/badge/HTML5-E34F26?style=for-the-badge&logo=html5&logoColor=white)
@@ -7,166 +9,72 @@
 ![Accessibility](https://img.shields.io/badge/Accessibility-High_Contrast-4CAF50?style=for-the-badge)
 ![Status](https://img.shields.io/badge/Status-Active-success?style=for-the-badge)
 
-Personal portfolio website for **MNSX**, an experimental electronic and ambient music project. The site combines a minimal dark-and-neutral visual identity with immersive releases, artwork, audio demos, social links and responsive navigation.
+</div>
 
-Live at [music.mnsx.org](https://music.mnsx.org).
+Static portfolio and listening experience for **MNSX**, an experimental electronic and ambient music project.
 
-## Overview
-
-The project is a dependency-free, static website. It uses semantic HTML, custom CSS, vanilla JavaScript and locally hosted media assets. It is suitable for deployment on GitHub Pages or any static web server.
-
-Main areas include:
-
-- An animated landing page that appears once per browser profile
-- A responsive music and project homepage
-- A biography and contact page
-- Streaming and social-platform links
-- Custom HTML5 audio players
-- A persistent high-contrast mode
-- Privacy and legal information
-- A projects page currently marked as work in progress
+### Live website at [music.mnsx.org](https://music.mnsx.org)
 
 ## Pages
 
-| Page | File | Purpose |
-| --- | --- | --- |
-| Landing | [`landing.html`](landing.html) | Animated introduction for new visits |
-| Home | [`index.html`](index.html) | Releases, artwork, streaming links and selected demos |
-| About | [`about.html`](about.html) | Artist presentation and contact link |
-| Projects | [`projects.html`](projects.html) | Placeholder for upcoming projects |
-| Contact | [`contact.html`](contact.html) | Social media links and email address |
-| Privacy | [`privacy.html`](privacy.html) | Privacy and browser-storage information |
-| Legal | [`legal.html`](legal.html) | Publisher and intellectual-property notice |
+| Page | Purpose |
+| --- | --- |
+| [`landing.html`](landing.html) | Animated introduction shown on a first visit |
+| [`index.html`](index.html) | Releases, artwork, streaming links and three audio demos |
+| [`player.html`](player.html) | Interactive vinyl shelf, turntable and audio workstation |
+| [`about.html`](about.html) | Artist biography |
+| [`projects.html`](projects.html) | Work-in-progress projects page |
+| [`contact.html`](contact.html) | Contact and social links |
+| [`privacy.html`](privacy.html), [`legal.html`](legal.html) | Privacy policy and legal notice |
 
 ## Features
 
-### Responsive interface
+- Responsive navigation, page-transition and interface sounds.
+- Player library populated from `assets/discs/list.json`; custom sleeves are generated when artwork is not provided.
+- Import audio (`mp3`, `wav`, `ogg`, `flac`, `m4a`, `aac`, `opus`) and MIDI (`mid`, `midi`) files. Imported tracks are kept in the browser and can be removed from the shelf.
+- MIDI files are rendered to WAV in the browser using `assets/soundfonts/microsoft_gm_4.sf2`.
+- Turntable playback includes hover previews, playback controls, a stereo level meter with pre-/post-effects monitoring, and a modular Web Audio FX rack (EQ, compressor, delay, reverb, vinyl grain and phaser).
+- Cozy Listening opens a 3D room with adjustable time, time progression, and clear, cloudy, rain, storm and snow weather. Rain ambience fades in/out; storms also play randomized thunder strikes.
+- Optional skeuomorphic styling for the player, plus a persistent high-contrast mode and reduced-motion support.
+- No analytics or advertising trackers.
 
-- CSS Grid and Flexbox layouts
-- Dedicated tablet and mobile breakpoints
-- Collapsible navigation below 1200 px
-- Scroll-aware tile highlighting on touch devices
+## Technology and assets
 
-### Music discovery
+The site uses HTML, CSS and vanilla JavaScript; there is no build step or package manifest. Audio playback and effects use the browser's HTML Audio and Web Audio APIs. Cozy Listening loads Three.js 0.160.0 from jsDelivr; the MIDI synthesis engine (js-synthesizer 1.13.0 and FluidSynth WebAssembly) is loaded from jsDelivr when MIDI is first imported. Network access may be required for these on-demand downloads. The SoundFont and site media are local.
 
-- Featured singles and albums
-- Links to Spotify, Bandcamp, SoundCloud, Deezer and YouTube Music
-- Three custom audio demos
-- Shared playback control so only one demo plays at a time
-- Play, pause, seek and current-duration display
-- Toggleable pre/post-FX stereo green/yellow/red audio level meter integrated into the turntable chassis
-- Vinyl player uploads accept audio and MIDI files; MIDI is rendered to stereo WAV in the browser with the local Microsoft GM SoundFont
-- Cozy listening mode fades rain ambience in and out in rain and storms, with randomized thunder strikes at most three times per minute
-
-### Accessibility
-
-- High-contrast palette with black, white and yellow values
-- Persistent preference stored in `localStorage`
-- System `prefers-contrast` detection
-- Dynamic high-contrast toggle text and ARIA state
-- Cross-tab preference synchronisation
-- Reduced-motion support for interface notices
-- Keyboard-friendly interactive elements and image alternatives
-
-### Navigation and privacy
-
-- 360 ms page-transition effect
-- One-time landing-page redirect using `localStorage`
-- Dismissible cookie-information notice, hidden on the landing page and acknowledged with a UI sound
-- Persistent notice dismissal stored in `localStorage`
-- No analytics or advertising trackers
-
-## Technology
-
-| Area | Implementation |
-| --- | --- |
-| Structure | HTML5 |
-| Styling | CSS3, custom properties, media queries |
-| Behaviour | Vanilla JavaScript |
-| Audio | Native HTML5 `<audio>` |
-| Fonts | Seven locally hosted custom font families |
-| Hosting | GitHub Pages or a static HTTP server |
-| Dependencies | Vanilla JavaScript; js-synthesizer and FluidSynth WebAssembly are loaded on demand for MIDI conversion |
-
-MIDI conversion uses `assets/soundfonts/microsoft_gm_4.sf2`. The synthesis runtime is loaded from jsDelivr when the first MIDI file is imported; js-synthesizer is BSD-3-Clause and its FluidSynth runtime is LGPL-2.1.
-
-The custom fonts are loaded from [`assets/fonts`](assets/fonts):
-
-- Akira
-- nNiely
-- StretchPro
-- Primetime
-- Proelium
-- SummerDreamSans
-- Louis George Cafe
-
-## Project structure
+Key files and assets:
 
 ```text
-.
-├── index.html
-├── landing.html
-├── about.html
-├── projects.html
-├── contact.html
-├── privacy.html
-├── legal.html
-├── styles.css
-├── high-contrast.js
-├── cookie-notice.js
-├── CNAME
-└── assets/
-    ├── fonts/
-    ├── img/
-    │   └── archive/
-    ├── soundfonts/
-    └── sounds/
+index.html, landing.html, player.html, about.html, projects.html, contact.html
+privacy.html, legal.html, secret.html
+styles.css
+navbar.js, page-navigation-sound.js, high-contrast.js, cookie-notice.js
+player-config.js, player.js, player-fx.js, player-cozy.js
+assets/
+  discs/       Built-in tracks and list.json
+  fonts/       Locally hosted typefaces
+  img/         Artwork
+  soundfonts/  MIDI SoundFont
+  sounds/      Music demos, UI and ambient audio
 ```
 
-## Local preview
+## Run locally
 
-Clone the repository, open a terminal in the project directory and start any local static server.
-
-### Using Python
+Serve the repository root over HTTP (recommended for browser storage and media loading):
 
 ```bash
 python -m http.server 8000
 ```
 
-Then open `http://localhost:8000`.
+Open [http://localhost:8000](http://localhost:8000). You can also use any static HTTP server.
 
-### Using Node.js
+## Browser data and deployment
 
-```bash
-npx serve .
-```
+The site uses no cookies. `localStorage` remembers interface preferences and whether introductory content has played or been dismissed. Imported player tracks are stored locally in IndexedDB (`mnsx_vinyl_user_discs`); they are not uploaded to a server. Clearing this site's browser data removes these preferences and imported tracks.
 
-The website can also be opened directly in a browser, but a local HTTP server is recommended for reliable redirects and browser storage behaviour.
-
-## Deployment
-
-This repository is compatible with GitHub Pages. Deploy the repository as a static site and configure the custom domain through GitHub Pages if needed.
-
-Recommended deployment settings:
-
-1. Serve files from the repository root
-2. Configure the custom domain in GitHub Pages
-3. Enable HTTPS
-4. Keep relative asset paths intact
-
-## Browser storage
-
-The site intentionally stores no personal account data. Its browser-storage keys control interface preferences:
-
-- `mnsx_high_contrast`: saves the high-contrast mode
-- `mnsx_seen_landing`: records that the animated landing has been shown
-- `mnsx_cookie_notice_dismissed_v2`: remembers notice dismissal across visits
-- `mnsx_hc_sync`: broadcasts a timestamp for cross-tab high-contrast updates
-
-Browser storage can be cleared through the browser settings at any time.
+Deploy as a static site from the repository root (for example, with GitHub Pages), keep relative asset paths intact, and enable HTTPS. The custom domain is configured in `CNAME`.
 
 ## Contact
 
 - Email: [mnsxcontact@gmail.com](mailto:mnsxcontact@gmail.com)
-- Website: [music.mnsx.org](https://music.mnsx.org)
-- Link aggregator: [linktr.ee/mnsx_](https://linktr.ee/mnsx_)
+- Links: [linktr.ee/mnsx_](https://linktr.ee/mnsx_)
