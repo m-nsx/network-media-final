@@ -227,13 +227,13 @@ async function loadUserDiscs() {
   }
 }
 
-async function saveUserDisc(file) {
+async function saveUserDisc(file, meta = {}) {
   const art = CFG.artStyles[Math.floor(Math.random() * CFG.artStyles.length)];
   const pal = CFG.palettes[Math.floor(Math.random() * CFG.palettes.length)];
   const rec = {
     id: 'usr-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 6),
-    title: titleFromFilename(file.name),
-    artist: 'LOCAL',
+    title: (meta.title && String(meta.title).trim()) || titleFromFilename(file.name),
+    artist: (meta.artist && String(meta.artist).trim()) || 'LOCAL',
     art,
     bg: pal.bg,
     fg: pal.fg,
@@ -1793,5 +1793,22 @@ addEventListener('resize', layoutDeck);
 layoutDeck(); ui();
 loadDiscs().then(renderShelf);
 requestAnimationFrame(frame);
+
+window.MNSX_SHELF = {
+  async addDiscBlob(blob, title, artist = 'STUDIO') {
+    const cleanTitle = (title && String(title).trim()) || 'Untitled Track';
+    const cleanArtist = (artist && String(artist).trim()) || 'STUDIO';
+    const safeName = cleanTitle.replace(/[^a-z0-9_\-\s]/gi, '_').trim() || 'track';
+    const file = blob instanceof File ? blob : new File([blob], `${safeName}.wav`, { type: blob.type || 'audio/wav' });
+    const emptyMsg = shelfEl.querySelector('.shelf-empty');
+    if (emptyMsg) emptyMsg.remove();
+    const disc = await saveUserDisc(file, { title: cleanTitle, artist: cleanArtist });
+    const idx = shelfEl.querySelectorAll('.slot').length;
+    shelfEl.appendChild(createSlotElement(disc, Math.min(idx, 6)));
+    toast(`Added "${cleanTitle}" to shelf.`);
+    return disc;
+  },
+  toast,
+};
 
 })();

@@ -46,6 +46,17 @@ const weatherBtns = Array.from(document.querySelectorAll('.cozy-weather-btn'));
 
 if (!btnEnter || !overlay || !canvas) return;
 
+const cozyOpenSound = new Audio('assets/sounds/ui/deep.mp3');
+cozyOpenSound.preload = 'auto';
+
+function playCozyOpenSound() {
+  cozyOpenSound.pause();
+  cozyOpenSound.currentTime = 0;
+  cozyOpenSound.play().catch(error => {
+    console.error('Unable to play assets/sounds/ui/deep.mp3.', error);
+  });
+}
+
 let isOpen = false;
 let idleTimer = null;
 let pointerInteracting = false;
@@ -1401,6 +1412,7 @@ function handleResize() {
 function openCozyMode() {
   if (isOpen) return;
   isOpen = true;
+  playCozyOpenSound();
   lastFrameT = 0;
   syncWeatherAudio();
   document.body.classList.add('is-cozy-active');

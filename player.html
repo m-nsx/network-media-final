@@ -11,6 +11,7 @@
         }
     </script>
     <link rel="stylesheet" href="styles.css">
+    <link rel="stylesheet" href="player-daw.css">
     <script src="high-contrast.js"></script>
     <script src="navbar.js" defer></script>
     <script src="page-navigation-sound.js" defer></script>
@@ -20,6 +21,7 @@
     <script src="player-fx.js" defer></script>
     <script src="player-cozy.js" defer></script>
     <script src="player.js" defer></script>
+    <script src="player-daw.js" defer></script>
 </head>
 <body>
 
@@ -54,9 +56,22 @@
                             <span aria-hidden="true">+</span> ADD AUDIO / MIDI
                         </button>
                         <input type="file" id="userAudioInput" accept="audio/*,.mp3,.wav,.ogg,.flac,.m4a,.aac,.opus,.mid,.midi" multiple hidden>
+                        <button type="button" class="shelf-daw-btn" id="btnOpenDaw" title="Compose music in the built-in DAW and export to shelf">
+                            <svg class="shelf-daw-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+                                <path d="M5 3v6m0 4v8M12 3v2m0 4v12M19 3v10m0 4v4"/>
+                                <rect x="3.5" y="9" width="3" height="3" rx=".7"/>
+                                <rect x="10.5" y="5" width="3" height="3" rx=".7"/>
+                                <rect x="17.5" y="13" width="3" height="3" rx=".7"/>
+                            </svg>
+                            <span>STUDIO</span>
+                        </button>
                         <button type="button" class="cozy-enter-btn" id="btnCozy">
-                            <span class="cozy-enter-dot" aria-hidden="true"></span>
-                            <span class="cozy-enter-label">COZY LISTENING</span>
+                            <svg class="cozy-enter-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+                                <path d="M6 11V9a2 2 0 0 1 4 0v2m4 0V9a2 2 0 0 1 4 0v2"/>
+                                <path d="M4 11h16a2 2 0 0 1 2 2v4H2v-4a2 2 0 0 1 2-2Z"/>
+                                <path d="M4 17v3m16-3v3M5 14h14"/>
+                            </svg>
+                            <span class="cozy-enter-label">COZY MODE</span>
                         </button>
                     </div>
                 </div>
@@ -309,13 +324,16 @@
         </div>
     </div>
 
+    <!-- ================= DAW STUDIO OVERLAY ================= -->
+    <div class="daw-overlay" id="dawOverlay" role="dialog" aria-modal="true" aria-label="Compose Studio DAW" aria-hidden="true" hidden></div>
+
     <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
     <script>
     (function(){
         const TRANSITION_MS = 360;
         function onReady(){ document.documentElement.classList.remove('is-loading'); void document.documentElement.offsetWidth; document.documentElement.classList.add('is-loaded'); }
-        function handleClick(e){ if(e.defaultPrevented||e.button!==0||e.metaKey||e.ctrlKey||e.shiftKey||e.altKey) return; const a=e.target.closest('a'); if(!a) return; const href=a.getAttribute('href'); if(!href) return; if(a.target&&a.target!==''||href.indexOf('mailto:')===0||href.indexOf('tel:')===0) return; if(href.startsWith('http')&&new URL(href,location.href).origin!==location.origin) return; if(href.startsWith('#')) return; const targetUrl=new URL(href,location.href).href; if(targetUrl===location.href) return; e.preventDefault(); document.documentElement.classList.add('is-exiting'); setTimeout(()=>{ location.href=targetUrl }, TRANSITION_MS+30); }
+        function handleClick(e){ if(e.defaultPrevented||e.button!==0||e.metaKey||e.ctrlKey||e.shiftKey||e.altKey) return; const a=e.target.closest('a'); if(!a||a.hasAttribute('download')) return; const href=a.getAttribute('href'); if(!href) return; if(a.target&&a.target!==''||href.indexOf('mailto:')===0||href.indexOf('tel:')===0) return; if(href.startsWith('http')&&new URL(href,location.href).origin!==location.origin) return; if(href.startsWith('#')) return; const targetUrl=new URL(href,location.href).href; if(targetUrl===location.href) return; e.preventDefault(); document.documentElement.classList.add('is-exiting'); setTimeout(()=>{ location.href=targetUrl }, TRANSITION_MS+30); }
         if(document.readyState==='loading'){ document.addEventListener('DOMContentLoaded', onReady); } else { onReady(); }
         document.addEventListener('click', handleClick, true);
         window.addEventListener('pageshow', function(e){ if(e.persisted){ document.documentElement.classList.remove('is-exiting'); document.documentElement.classList.remove('is-loading'); document.documentElement.classList.add('is-loaded'); } });

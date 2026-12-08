@@ -1,0 +1,1102 @@
+/* =========================================================
+   MNSX COMPOSE STUDIO (DAW / STAN)
+   ========================================================= */
+.daw-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 1200;
+    background: #141413;
+    color: #efeee9;
+    font-family: var(--font-cafe), system-ui, -apple-system, sans-serif;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+}
+.daw-overlay[hidden] {
+    display: none;
+}
+
+.daw-shell {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    width: 100%;
+    overflow: hidden;
+    position: relative;
+}
+
+/* Top Transport Bar */
+.daw-topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: .55rem;
+    padding: .55rem .85rem;
+    background: #1e1e1c;
+    border-bottom: 2px solid #333330;
+    flex-shrink: 0;
+}
+
+.daw-brand-group,
+.daw-transport-group,
+.daw-actions-group {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: .45rem;
+}
+
+.daw-btn,
+.daw-mini-btn {
+    border: 1px solid #444440;
+    background: #2b2b28;
+    color: #efeee9;
+    font-family: var(--font-akira), sans-serif;
+    font-size: .68rem;
+    letter-spacing: .06em;
+    padding: .42rem .7rem;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: .3rem;
+    transition: background-color 140ms ease, border-color 140ms ease, transform 100ms ease;
+}
+.daw-btn:hover,
+.daw-mini-btn:hover {
+    background: #3d3d39;
+    border-color: #6b6b64;
+}
+.daw-btn:active,
+.daw-mini-btn:active {
+    transform: scale(.97);
+}
+.daw-btn:disabled {
+    opacity: .55;
+    cursor: wait;
+}
+
+.daw-mini-btn {
+    padding: .26rem .48rem;
+    font-size: .62rem;
+    min-height: 24px;
+}
+
+.daw-btn-icon {
+    padding: .36rem .5rem;
+    min-width: 28px;
+}
+.daw-mini-btn.daw-btn-icon {
+    padding: .24rem .42rem;
+    min-width: 24px;
+}
+
+.daw-btn-exit {
+    background: #252522;
+    border-color: #555550;
+}
+.daw-btn-play.is-playing {
+    background: #1f7a4c;
+    border-color: #2ecc71;
+    color: #fff;
+}
+.daw-toggle[aria-pressed="true"] {
+    background: var(--accent-color, #ff4040);
+    border-color: var(--accent-color, #ff4040);
+    color: #fff;
+}
+.daw-btn-accent {
+    background: var(--accent-color, #ff4040);
+    border-color: var(--accent-color, #ff4040);
+    color: #fff;
+}
+.daw-btn-accent:hover {
+    filter: brightness(1.1);
+    background: var(--accent-color, #ff4040);
+}
+.daw-btn-danger-solid {
+    background: #b82525;
+    border-color: var(--accent-color, #ff4040);
+    color: #fff;
+}
+.daw-btn-danger-solid:hover {
+    background: var(--accent-color, #ff4040);
+    border-color: #ff6b6b;
+    color: #fff;
+}
+
+.daw-meta-inputs {
+    display: flex;
+    gap: .35rem;
+}
+.daw-input {
+    background: #121211;
+    border: 1px solid #3c3c38;
+    color: #fff;
+    padding: .36rem .55rem;
+    font-size: .78rem;
+    font-family: inherit;
+}
+.daw-title-input { width: 145px; font-weight: 700; }
+.daw-artist-input { width: 110px; color: #b8b6ae; }
+
+.daw-bpm-box,
+.daw-bars-box {
+    display: inline-flex;
+    align-items: center;
+    gap: .25rem;
+    background: #141413;
+    border: 1px solid #383834;
+    padding: .2rem .4rem;
+}
+.daw-label {
+    font-family: var(--font-akira), sans-serif;
+    font-size: .58rem;
+    letter-spacing: .07em;
+    color: #9e9d99;
+    margin-right: .15rem;
+}
+
+/* Hide native number input spin arrows */
+.daw-bpm-input {
+    width: 40px;
+    background: transparent;
+    border: 0;
+    color: #fff;
+    text-align: center;
+    font-family: monospace;
+    font-size: .82rem;
+    font-weight: 700;
+    -moz-appearance: textfield;
+    appearance: textfield;
+}
+.daw-bpm-input::-webkit-inner-spin-button,
+.daw-bpm-input::-webkit-outer-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+}
+
+/* Custom Dropdowns (unified with site DA) */
+.daw-cselect {
+    position: relative;
+    display: inline-flex;
+}
+.daw-cselect-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: .4rem;
+    border: 1px solid #444440;
+    background: #22221f;
+    color: #efeee9;
+    font-family: var(--font-akira), sans-serif;
+    font-size: .64rem;
+    letter-spacing: .05em;
+    padding: .36rem .55rem;
+    cursor: pointer;
+    min-height: 28px;
+    transition: background-color 140ms ease, border-color 140ms ease;
+}
+.daw-cselect.is-compact .daw-cselect-btn {
+    padding: .22rem .42rem;
+    font-size: .58rem;
+    min-height: 24px;
+}
+.daw-cselect-btn:hover {
+    background: #343430;
+    border-color: #6b6b64;
+}
+.daw-cselect-label {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 120px;
+}
+.daw-cselect-chev {
+    display: inline-flex;
+    opacity: .75;
+    flex-shrink: 0;
+}
+
+.daw-floating-menu {
+    position: fixed;
+    z-index: 1400;
+    background: #1c1c1a;
+    border: 2px solid #4a4a44;
+    box-shadow: 0 10px 26px rgba(0, 0, 0, 0.7);
+    display: flex;
+    flex-direction: column;
+    max-height: 240px;
+    overflow-y: auto;
+}
+.daw-cselect-opt {
+    border: 0;
+    border-bottom: 1px solid #2a2a27;
+    background: transparent;
+    color: #efeee9;
+    font-family: var(--font-akira), sans-serif;
+    font-size: .62rem;
+    letter-spacing: .05em;
+    padding: .48rem .65rem;
+    text-align: left;
+    cursor: pointer;
+    white-space: nowrap;
+}
+.daw-cselect-opt:last-child {
+    border-bottom: 0;
+}
+.daw-cselect-opt:hover {
+    background: var(--accent-color, #ff4040);
+    color: #fff;
+}
+.daw-cselect-opt.is-selected {
+    background: #2f2f2b;
+    color: var(--accent-color, #ff4040);
+}
+.daw-cselect-opt.is-selected:hover {
+    background: var(--accent-color, #ff4040);
+    color: #fff;
+}
+
+/* Track Color Picker Popover */
+.daw-color-menu {
+    display: grid;
+    grid-template-columns: repeat(4, 24px);
+    gap: 5px;
+    padding: 6px;
+    min-width: 0 !important;
+}
+.daw-color-opt {
+    width: 24px;
+    height: 24px;
+    border: 2px solid #141413;
+    cursor: pointer;
+    padding: 0;
+}
+.daw-color-opt:hover,
+.daw-color-opt.is-selected {
+    border-color: #fff;
+    transform: scale(1.08);
+}
+
+.daw-lcd {
+    background: #0b0e0b;
+    border: 1px solid #333a33;
+    color: #7dff9b;
+    font-family: monospace;
+    font-size: .78rem;
+    letter-spacing: .06em;
+    padding: .34rem .6rem;
+    min-width: 142px;
+    text-align: center;
+}
+
+/* Master VU Meter (fixed gradient clipped by --lvl) */
+.daw-meter-wrap {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    width: 64px;
+    background: #0d0d0c;
+    border: 1px solid #333330;
+    padding: 4px;
+}
+.daw-meter-bar {
+    height: 5px;
+    background: #222220;
+    overflow: hidden;
+    position: relative;
+}
+.daw-meter-fill {
+    height: 100%;
+    width: 100%;
+    background: linear-gradient(90deg, #2ecc71 0%, #2ecc71 70%, #f1c40f 85%, #ff4040 100%);
+    clip-path: inset(0 calc(100% - var(--lvl, 0%)) 0 0);
+    transition: clip-path 45ms linear;
+}
+
+/* Arrangement Section */
+.daw-arrangement {
+    display: flex;
+    flex-direction: column;
+    flex: 0 0 38%;
+    min-height: 190px;
+    max-height: 44%;
+    border-bottom: 2px solid #333330;
+    background: #181816;
+    overflow: hidden;
+}
+
+.daw-arr-header {
+    display: flex;
+    border-bottom: 1px solid #333330;
+    background: #20201d;
+    flex-shrink: 0;
+}
+.daw-tracks-toolbar {
+    width: 230px;
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: .35rem .5rem;
+    border-right: 1px solid #333330;
+    gap: .3rem;
+}
+.daw-section-title {
+    font-family: var(--font-akira), sans-serif;
+    font-size: .6rem;
+    letter-spacing: .08em;
+    color: #b5b3aa;
+}
+.daw-add-track-wrap {
+    display: flex;
+    align-items: center;
+    gap: .25rem;
+}
+.daw-add-track-wrap .daw-cselect-label {
+    max-width: 90px;
+}
+.daw-add-track-btn {
+    font-size: .82rem;
+    font-weight: 700;
+    padding: .2rem .5rem;
+}
+
+.daw-ruler-scroll {
+    flex: 1;
+    overflow: hidden;
+}
+.daw-ruler {
+    display: flex;
+    height: 100%;
+    cursor: ew-resize;
+    user-select: none;
+}
+.daw-ruler-bar {
+    flex-shrink: 0;
+    border-right: 1px solid #353531;
+    padding: .35rem .45rem;
+    font-family: monospace;
+    font-size: .72rem;
+    color: #a8a69e;
+}
+.daw-ruler-bar:hover {
+    background: #2b2b27;
+    color: #fff;
+}
+
+.daw-arr-body {
+    display: flex;
+    flex: 1;
+    overflow-y: auto;
+    overflow-x: hidden;
+}
+
+.daw-track-list {
+    width: 230px;
+    flex-shrink: 0;
+    border-right: 1px solid #333330;
+    background: #1b1b19;
+}
+
+.daw-track-hdr {
+    height: 58px;
+    border-bottom: 1px solid #2c2c29;
+    border-left: 4px solid var(--trk-color, #ff4040);
+    padding: .35rem .45rem;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    cursor: pointer;
+}
+.daw-track-hdr.is-selected {
+    background: #272724;
+}
+.daw-trk-top,
+.daw-trk-bottom {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: .3rem;
+}
+.daw-trk-swatch {
+    width: 12px;
+    height: 12px;
+    background: var(--trk-color, #ff4040);
+    border: 1px solid rgba(255, 255, 255, 0.35);
+    flex-shrink: 0;
+    cursor: pointer;
+    padding: 0;
+}
+.daw-trk-swatch:hover {
+    border-color: #fff;
+    transform: scale(1.15);
+}
+.daw-trk-name {
+    flex: 1;
+    min-width: 0;
+    background: transparent;
+    border: 0;
+    color: #fff;
+    font-family: var(--font-akira), sans-serif;
+    font-size: .62rem;
+    letter-spacing: .04em;
+    padding: 1px 3px;
+}
+.daw-trk-name:focus {
+    background: #121211;
+    outline: 1px solid var(--accent-color, #ff4040);
+}
+.daw-trk-del {
+    background: transparent;
+    border: 0;
+    color: #888;
+    cursor: pointer;
+    font-size: .95rem;
+    line-height: 1;
+    padding: 0 3px;
+}
+.daw-trk-del:hover { color: #ff4040; }
+
+.daw-trk-preset {
+    font-size: .68rem;
+    color: #9b9991;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.daw-trk-btns {
+    display: flex;
+    gap: 3px;
+}
+.daw-ms-btn {
+    border: 1px solid #444440;
+    background: #252522;
+    color: #bbb;
+    font-family: monospace;
+    font-size: .64rem;
+    font-weight: 700;
+    width: 20px;
+    height: 18px;
+    cursor: pointer;
+    padding: 0;
+}
+.daw-ms-btn.is-mute {
+    background: #c0392b;
+    border-color: #ff4040;
+    color: #fff;
+}
+.daw-ms-btn.is-solo {
+    background: #d4ac0d;
+    border-color: #f1c40f;
+    color: #000;
+}
+
+.daw-timeline-scroll {
+    flex: 1;
+    overflow-x: auto;
+    overflow-y: hidden;
+    position: relative;
+    background: #141413;
+}
+.daw-timeline-grid {
+    position: relative;
+    min-height: 100%;
+}
+.daw-track-lane {
+    position: relative;
+    height: 58px;
+    display: flex;
+    border-bottom: 1px solid #262623;
+}
+.daw-track-lane.is-selected {
+    background: rgba(255, 255, 255, 0.025);
+}
+.daw-lane-bar {
+    flex-shrink: 0;
+    height: 100%;
+    border-right: 1px solid #262623;
+    cursor: crosshair;
+}
+.daw-lane-bar:hover {
+    background: rgba(255, 255, 255, 0.03);
+}
+
+.daw-clip {
+    position: absolute;
+    top: 4px;
+    bottom: 4px;
+    background: #252522;
+    border: 1px solid var(--clip-color, #ff4040);
+    border-top-width: 4px;
+    cursor: grab;
+    overflow: hidden;
+    user-select: none;
+}
+.daw-clip.is-selected {
+    box-shadow: 0 0 0 1px #fff;
+    background: #2f2f2b;
+}
+.daw-clip-label {
+    font-size: .62rem;
+    font-weight: 700;
+    padding: 2px 5px;
+    color: #fff;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.daw-clip-preview {
+    position: relative;
+    height: 28px;
+    margin: 0 3px;
+}
+.daw-clip-dot {
+    position: absolute;
+    height: 3px;
+    background: var(--clip-color, #ff4040);
+    opacity: .9;
+}
+.daw-clip-resize {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: 8px;
+    cursor: ew-resize;
+    background: rgba(255, 255, 255, 0.08);
+}
+.daw-clip-resize:hover {
+    background: var(--clip-color, #ff4040);
+}
+
+.daw-playhead {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 2px;
+    background: #7dff9b;
+    pointer-events: none;
+    z-index: 20;
+    box-shadow: 0 0 6px rgba(125, 255, 155, 0.7);
+}
+
+/* Detail Workspace */
+.daw-detail {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    background: #171715;
+}
+.daw-detail-tabs {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: .4rem;
+    padding: .35rem .75rem;
+    background: #20201d;
+    border-bottom: 1px solid #333330;
+    flex-shrink: 0;
+}
+.daw-tabs-left,
+.daw-tabs-right {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: .35rem;
+}
+.daw-tab {
+    border: 1px solid #3b3b37;
+    background: #262623;
+    color: #b5b3aa;
+    font-family: var(--font-akira), sans-serif;
+    font-size: .64rem;
+    letter-spacing: .06em;
+    padding: .38rem .75rem;
+    cursor: pointer;
+}
+.daw-tab.is-active {
+    background: var(--accent-color, #ff4040);
+    border-color: var(--accent-color, #ff4040);
+    color: #fff;
+}
+.daw-tb-badge {
+    border-left: 3px solid #ff4040;
+    padding-left: .45rem;
+    font-size: .72rem;
+    font-weight: 700;
+    color: #ddd;
+    margin-right: .25rem;
+}
+
+.daw-detail-body {
+    flex: 1;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+}
+.daw-empty-detail {
+    margin: auto;
+    color: #9b9991;
+    font-size: .9rem;
+    padding: 1.5rem;
+    text-align: center;
+}
+
+/* Drum Step Sequencer */
+.daw-drumseq {
+    flex: 1;
+    overflow: auto;
+    padding: .75rem;
+    display: flex;
+    flex-direction: column;
+    gap: .4rem;
+}
+.daw-drum-row {
+    display: flex;
+    align-items: center;
+    gap: .5rem;
+}
+.daw-drum-label {
+    width: 96px;
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    gap: .45rem;
+    border: 1px solid #3d3d39;
+    background: #242421;
+    color: #fff;
+    font-family: var(--font-akira), sans-serif;
+    font-size: .6rem;
+    padding: .42rem .5rem;
+    cursor: pointer;
+}
+.daw-drum-label:hover {
+    border-color: var(--v-color, #ff4040);
+}
+.daw-drum-dot {
+    width: 8px;
+    height: 8px;
+    background: var(--v-color, #ff4040);
+    flex-shrink: 0;
+}
+.daw-drum-steps {
+    display: flex;
+    gap: 4px;
+    flex-wrap: nowrap;
+}
+.daw-step-pad {
+    width: 28px;
+    height: 30px;
+    border: 1px solid #3a3a36;
+    background: #232320;
+    cursor: pointer;
+    flex-shrink: 0;
+}
+.daw-step-pad.is-alt {
+    background: #2c2c28;
+}
+.daw-step-pad.is-on {
+    background: var(--v-color, #ff4040);
+    border-color: #fff;
+}
+.daw-step-pad.is-playhead {
+    box-shadow: inset 0 0 0 2px #7dff9b;
+}
+
+/* Piano Roll */
+.daw-pianoroll {
+    flex: 1;
+    display: flex;
+    overflow: hidden;
+}
+.daw-pr-keys {
+    width: 56px;
+    flex-shrink: 0;
+    overflow: hidden;
+    background: #1b1b19;
+    border-right: 1px solid #353531;
+}
+.daw-pr-key {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    padding-right: 5px;
+    width: 100%;
+    border: 0;
+    border-bottom: 1px solid #2b2b28;
+    background: #e5e4de;
+    color: #1a1a18;
+    font-family: monospace;
+    font-size: .64rem;
+    font-weight: 700;
+    cursor: pointer;
+}
+.daw-pr-key.is-black {
+    background: #262624;
+    color: #999;
+}
+.daw-pr-key.is-c {
+    background: #fff;
+    color: #000;
+}
+.daw-pr-key:active {
+    background: var(--accent-color, #ff4040);
+    color: #fff;
+}
+
+.daw-pr-grid-scroll {
+    flex: 1;
+    overflow: auto;
+    position: relative;
+    background: #131312;
+}
+.daw-pr-grid {
+    position: relative;
+    cursor: crosshair;
+}
+.daw-pr-row {
+    border-bottom: 1px solid #222220;
+    background: #191917;
+}
+.daw-pr-row.is-black {
+    background: #141413;
+}
+.daw-pr-row.is-c {
+    border-bottom-color: #363632;
+}
+.daw-pr-vline {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 1px;
+    pointer-events: none;
+}
+.daw-pr-vline.is-sub {
+    background: #232320;
+}
+.daw-pr-vline.is-beat {
+    background: #33332e;
+}
+.daw-pr-vline.is-bar {
+    background: #55554d;
+    width: 1.5px;
+}
+.daw-pr-note {
+    position: absolute;
+    border: 1px solid rgba(255, 255, 255, 0.55);
+    cursor: pointer;
+    z-index: 5;
+}
+.daw-pr-note-resize {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: 6px;
+    cursor: ew-resize;
+    background: rgba(255, 255, 255, 0.25);
+}
+
+/* Synth Rack */
+.daw-synth-rack {
+    flex: 1;
+    overflow-y: auto;
+    padding: .85rem;
+    display: flex;
+    flex-direction: column;
+    gap: .85rem;
+}
+.daw-synth-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: .6rem;
+    background: #1f1f1d;
+    border: 1px solid #333330;
+    padding: .6rem .8rem;
+}
+.daw-synth-preset-row {
+    display: flex;
+    align-items: center;
+    gap: .5rem;
+}
+.daw-synth-info {
+    font-size: .78rem;
+    color: #a8a69e;
+}
+.daw-synth-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+    gap: .75rem;
+}
+.daw-synth-card {
+    background: #1f1f1d;
+    border: 1px solid #353531;
+    padding: .75rem;
+    display: flex;
+    flex-direction: column;
+    gap: .55rem;
+}
+.daw-card-title {
+    font-family: var(--font-akira), sans-serif;
+    font-size: .64rem;
+    letter-spacing: .07em;
+    color: var(--accent-color, #ff4040);
+    border-bottom: 1px solid #32322e;
+    padding-bottom: .35rem;
+}
+.daw-ctrl {
+    display: flex;
+    flex-direction: column;
+    gap: .25rem;
+    font-size: .75rem;
+    color: #d6d4cc;
+}
+.daw-ctrl span {
+    display: flex;
+    justify-content: space-between;
+}
+.daw-ctrl em {
+    font-style: normal;
+    font-family: monospace;
+    color: #9e9d99;
+}
+.daw-ctrl input[type="range"] {
+    width: 100%;
+    accent-color: var(--accent-color, #ff4040);
+}
+
+.daw-drum-pads {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .6rem;
+}
+.daw-pad-btn {
+    width: 105px;
+    height: 74px;
+    border: 2px solid var(--v-color, #ff4040);
+    background: #232320;
+    color: #fff;
+    font-family: var(--font-akira), sans-serif;
+    font-size: .68rem;
+    cursor: pointer;
+}
+.daw-pad-btn:active {
+    background: var(--v-color, #ff4040);
+    color: #000;
+}
+
+.daw-audition-keys {
+    display: flex;
+    gap: 2px;
+    overflow-x: auto;
+    padding-top: .25rem;
+}
+.daw-mini-key {
+    flex: 1 0 28px;
+    height: 54px;
+    border: 1px solid #333;
+    background: #e9e8e2;
+    color: #111;
+    font-family: monospace;
+    font-size: .64rem;
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    padding-bottom: 4px;
+    cursor: pointer;
+}
+.daw-mini-key.is-black {
+    background: #232321;
+    color: #bbb;
+    height: 40px;
+}
+.daw-mini-key:active {
+    background: var(--accent-color, #ff4040);
+    color: #fff;
+}
+
+/* Mixer & Per-Track VU Meters */
+.daw-mixer {
+    flex: 1;
+    overflow-x: auto;
+    padding: .75rem;
+    display: flex;
+    gap: .65rem;
+    align-items: stretch;
+}
+.daw-strip {
+    width: 172px;
+    flex-shrink: 0;
+    background: #1f1f1d;
+    border: 1px solid #353531;
+    border-top: 4px solid var(--trk-color, #ff4040);
+    padding: .55rem;
+    display: flex;
+}
+.daw-strip-master {
+    border-top-color: #7dff9b;
+    background: #1b201c;
+}
+.daw-strip-body {
+    display: flex;
+    gap: .45rem;
+    width: 100%;
+}
+.daw-strip-main {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: .45rem;
+}
+.daw-strip-meter {
+    width: 10px;
+    flex-shrink: 0;
+    background: #0d0d0c;
+    border: 1px solid #2f2f2c;
+    position: relative;
+    overflow: hidden;
+}
+.daw-strip-meter-fill {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(0deg, #2ecc71 0%, #2ecc71 70%, #f1c40f 85%, #ff4040 100%);
+    clip-path: inset(calc(100% - var(--lvl, 0%)) 0 0 0);
+    transition: clip-path 45ms linear;
+}
+.daw-strip-head {
+    font-family: var(--font-akira), sans-serif;
+    font-size: .58rem;
+    letter-spacing: .05em;
+    color: #fff;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.daw-strip-knobs {
+    display: flex;
+    flex-direction: column;
+    gap: .3rem;
+}
+.daw-strip-ctl {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: .3rem;
+    font-size: .62rem;
+    font-family: monospace;
+    color: #b5b3aa;
+}
+.daw-strip-ctl input[type="range"] {
+    width: 68px;
+    accent-color: var(--accent-color, #ff4040);
+}
+.daw-strip-fader-wrap {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: .2rem;
+}
+.daw-fader {
+    width: 100%;
+    accent-color: var(--trk-color, #7dff9b);
+}
+.daw-fader-val {
+    font-family: monospace;
+    font-size: .66rem;
+    color: #ddd;
+}
+.daw-strip-ms {
+    display: flex;
+    justify-content: center;
+    gap: .35rem;
+}
+
+/* Confirmation Modal */
+.daw-confirm-backdrop {
+    position: absolute;
+    inset: 0;
+    z-index: 1500;
+    background: rgba(0, 0, 0, 0.72);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 1rem;
+}
+.daw-confirm-backdrop[hidden] {
+    display: none;
+}
+.daw-confirm-dialog {
+    background: #1d1d1b;
+    border: 2px solid var(--accent-color, #ff4040);
+    padding: 1.25rem 1.4rem;
+    max-width: 390px;
+    width: 100%;
+    box-shadow: 0 18px 40px rgba(0, 0, 0, 0.75);
+}
+.daw-confirm-title {
+    margin: 0 0 .5rem;
+    font-family: var(--font-akira), sans-serif;
+    font-size: .82rem;
+    letter-spacing: .08em;
+    color: #fff;
+}
+.daw-confirm-desc {
+    margin: 0 0 1.1rem;
+    font-size: .88rem;
+    line-height: 1.45;
+    color: #c8c6be;
+}
+.daw-confirm-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: .55rem;
+}
+
+/* High Contrast Theme Support */
+html.high-contrast .daw-overlay,
+html.high-contrast .daw-topbar,
+html.high-contrast .daw-arrangement,
+html.high-contrast .daw-arr-header,
+html.high-contrast .daw-track-list,
+html.high-contrast .daw-detail,
+html.high-contrast .daw-detail-tabs,
+html.high-contrast .daw-synth-card,
+html.high-contrast .daw-strip,
+html.high-contrast .daw-floating-menu,
+html.high-contrast .daw-confirm-dialog {
+    background: #000;
+    color: #fff;
+    border-color: #fff;
+}
+html.high-contrast .daw-btn,
+html.high-contrast .daw-mini-btn,
+html.high-contrast .daw-tab,
+html.high-contrast .daw-cselect-btn,
+html.high-contrast .daw-cselect-opt,
+html.high-contrast .daw-input {
+    background: #000;
+    color: #fff;
+    border-color: #fff;
+}
+html.high-contrast .daw-btn-accent,
+html.high-contrast .daw-tab.is-active,
+html.high-contrast .daw-toggle[aria-pressed="true"],
+html.high-contrast .daw-cselect-opt:hover {
+    background: #ffff00;
+    color: #000;
+    border-color: #ffff00;
+}
+html.high-contrast .daw-btn-danger-solid {
+    background: #ff0000;
+    color: #fff;
+    border-color: #fff;
+}

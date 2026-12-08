@@ -13,22 +13,20 @@
     const banner = document.createElement('aside');
     banner.className = 'cookie-notice';
     banner.setAttribute('role', 'region');
-    banner.setAttribute('aria-label', isFrench ? 'Information sur les cookies' : 'Cookie information');
+    banner.setAttribute('aria-label', 'Cookie information');
 
     const message = document.createElement('p');
-    message.textContent = isFrench
-        ? 'Ce site n’utilise aucun cookie. Il utilise le stockage local de votre navigateur pour mémoriser le contraste élevé et l’affichage de l’introduction.'
-        : 'This site does not use cookies. It uses your browser’s local storage to remember high-contrast settings and whether the landing page has been shown.';
+    message.textContent = 'This site does not use cookies. It uses your browser’s local storage to remember custom projects, high-contrast settings and whether the landing page has been shown.';
 
     const policyLink = document.createElement('a');
     policyLink.href = 'privacy.html';
-    policyLink.textContent = isFrench ? 'Politique de confidentialité' : 'Privacy Policy';
+    policyLink.textContent = 'Privacy Policy';
 
     const dismissButton = document.createElement('button');
     dismissButton.className = 'cookie-notice-dismiss';
     dismissButton.type = 'button';
-    dismissButton.textContent = isFrench ? 'Fermer' : 'Dismiss';
-    dismissButton.setAttribute('aria-label', isFrench ? 'Fermer cette information' : 'Dismiss this notice');
+    dismissButton.textContent = 'Dismiss';
+    dismissButton.setAttribute('aria-label', 'Dismiss this notice');
     const dismissSound = new Audio('assets/sounds/ui/pluck.mp3');
     dismissSound.preload = 'auto';
     dismissButton.addEventListener('click', function(){
