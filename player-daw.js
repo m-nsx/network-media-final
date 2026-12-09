@@ -76,6 +76,13 @@
         { key: 'decay', label: 'DECAY', min: 0.4, max: 4, step: 0.1 },
       ],
     },
+    stereoWidener: {
+      label: 'STEREO WIDENER',
+      defaults: { width: 1.25 },
+      controls: [
+        { key: 'width', label: 'WIDTH', min: 0, max: 2, step: 0.05 },
+      ],
+    },
     limiter: {
       label: 'LIMITER',
       defaults: { threshold: -1, release: 0.05 },
@@ -961,6 +968,8 @@
   let project = loadAutosave() || createTemplate('empty');
   let selectedTrackId = project.tracks[0]?.id || null;
   let selectedClipId = project.tracks[0]?.clips[0]?.id || null;
+  let selectedMixerFxTarget = 'master';
+  const mixerMeterModes = new Map();
   let newTrackPresetId = 'poly_saw';
   let activeDetailTab = 'editor';
   let forcePianoRoll = false;
@@ -981,7 +990,8 @@
      --------------------------------------------------------- */
   let liveCtx = null;
   let liveBus = null;
-  let liveAnalyser = null;
+  let liveAnalyserL = null;
+  let liveAnalyserR = null;
   const noiseBufferCache = new WeakMap();
   const reverbBufferCache = new WeakMap();
 
@@ -1050,6 +1060,61 @@
       return { id: effect.id, type: effect.type, input, output, dry, wet };
     }
 
+    if (effect.type === 'stereoWidener') {
+      const input = ctx.createGain();
+      const splitter = ctx.createChannelSplitter(2);
+      const merger = ctx.createChannelMerger(2);
+      const mid = ctx.createGain();
+      const side = ctx.createGain();
+      const leftSideInput = ctx.createGain();
+      const rightSideInput = ctx.createGain();
+      const leftMid = ctx.createGain();
+      const rightMid = ctx.createGain();
+      const leftSide = ctx.createGain();
+      const rightSide = ctx.createGain();
+      const decorrelationFilter = ctx.createBiquadFilter();
+      decorrelationFilter.type = 'highpass';
+      decorrelationFilter.frequency.value = 700;
+      const decorrelationDelay = ctx.createDelay(0.02);
+      decorrelationDelay.delayTime.value = 0.01;
+      const directSide = ctx.createGain();
+      directSide.gain.value = -0.25;
+      const delayedSide = ctx.createGain();
+      delayedSide.gain.value = 0.25;
+
+      input.connect(splitter);
+      splitter.connect(mid, 0);
+      splitter.connect(mid, 1);
+      splitter.connect(leftSideInput, 0);
+      splitter.connect(rightSideInput, 1);
+      mid.gain.value = 0.5;
+      leftSideInput.gain.value = 0.5;
+      rightSideInput.gain.value = -0.5;
+      leftSideInput.connect(side);
+      rightSideInput.connect(side);
+      mid.connect(leftMid);
+      mid.connect(rightMid);
+      side.connect(leftSide);
+      side.connect(rightSide);
+      mid.connect(decorrelationFilter);
+      decorrelationFilter.connect(directSide);
+      decorrelationFilter.connect(decorrelationDelay);
+      directSide.connect(side);
+      decorrelationDelay.connect(delayedSide);
+      delayedSide.connect(side);
+      leftMid.connect(merger, 0, 0);
+      leftSide.connect(merger, 0, 0);
+      rightMid.connect(merger, 0, 1);
+      rightSide.connect(merger, 0, 1);
+
+      const width = clamp(effect.width ?? 1.25, 0, 2);
+      leftMid.gain.value = 1;
+      rightMid.gain.value = 1;
+      leftSide.gain.value = width;
+      rightSide.gain.value = -width;
+      return { id: effect.id, type: effect.type, input, output: merger, leftSide, rightSide };
+    }
+
     const compressor = ctx.createDynamicsCompressor();
     if (effect.type === 'limiter') {
       compressor.threshold.value = clamp(effect.threshold ?? -1, -12, 0);
@@ -1095,6 +1160,10 @@
         const mix = clamp(effect.mix ?? 0.3, 0, 1);
         setParam(processor.dry.gain, 1 - mix);
         setParam(processor.wet.gain, mix);
+      } else if (processor.type === 'stereoWidener') {
+        const width = clamp(effect.width ?? 1.25, 0, 2);
+        setParam(processor.leftSide.gain, width);
+        setParam(processor.rightSide.gain, -width);
       } else if (processor.type === 'limiter') {
         setParam(processor.compressor.threshold, clamp(effect.threshold ?? -1, -12, 0));
         setParam(processor.compressor.release, clamp(effect.release ?? 0.05, 0.01, 0.25));
@@ -1106,6 +1175,19 @@
         setParam(processor.makeupGain.gain, Math.pow(10, clamp(effect.makeup ?? 0, 0, 24) / 20));
       }
     });
+  }
+
+  function createStereoAnalyserPair(ctx, source, fftSize) {
+    if (typeof ctx.createAnalyser !== 'function' || typeof ctx.createChannelSplitter !== 'function') return null;
+    const splitter = ctx.createChannelSplitter(2);
+    const left = ctx.createAnalyser();
+    const right = ctx.createAnalyser();
+    left.fftSize = fftSize;
+    right.fftSize = fftSize;
+    source.connect(splitter);
+    splitter.connect(left, 0);
+    splitter.connect(right, 1);
+    return { left, right };
   }
 
   function makeDriveCurve(amount) {
@@ -1124,6 +1206,11 @@
     masterGain.gain.value = clamp(proj.masterVolume ?? 0.85, 0, 1.2);
 
     const masterInput = ctx.createGain();
+    const masterPreMeterGain = ctx.createGain();
+    masterPreMeterGain.gain.value = masterGain.gain.value;
+    masterInput.connect(masterPreMeterGain);
+    const masterPreAnalyser = createStereoAnalyserPair(ctx, masterPreMeterGain, 256);
+
     const limiter = ctx.createDynamicsCompressor();
     limiter.threshold.value = -2.5;
     limiter.knee.value = 6;
@@ -1163,12 +1250,7 @@
     limiter.connect(masterGain);
     masterGain.connect(ctx.destination);
 
-    let analyser = null;
-    if (typeof ctx.createAnalyser === 'function') {
-      analyser = ctx.createAnalyser();
-      analyser.fftSize = 256;
-      masterGain.connect(analyser);
-    }
+    const masterPostAnalyser = createStereoAnalyserPair(ctx, masterGain, 256);
 
     const trackBuses = new Map();
     for (const trk of proj.tracks) {
@@ -1188,6 +1270,11 @@
 
       const fader = ctx.createGain();
       fader.gain.value = isTrackAudible(trk) ? clamp(trk.volume ?? 0.8, 0, 1.2) : 0;
+      const preMeterGain = ctx.createGain();
+      preMeterGain.gain.value = fader.gain.value;
+      panner.connect(preMeterGain);
+      const preAnalyser = createStereoAnalyserPair(ctx, preMeterGain, 128);
+      const postAnalyser = createStereoAnalyserPair(ctx, fader, 128);
       const trackFx = connectEffectChain(ctx, panner, trk.fxChain || []);
 
       const revSend = ctx.createGain();
@@ -1195,13 +1282,6 @@
 
       const delSend = ctx.createGain();
       delSend.gain.value = clamp(trk.delaySend ?? 0.15, 0, 1);
-
-      let trkAnalyser = null;
-      if (typeof ctx.createAnalyser === 'function') {
-        trkAnalyser = ctx.createAnalyser();
-        trkAnalyser.fftSize = 128;
-        fader.connect(trkAnalyser);
-      }
 
       input.connect(eqLow);
       eqLow.connect(eqHigh);
@@ -1213,10 +1293,10 @@
       revSend.connect(reverbIn);
       delSend.connect(delayIn);
 
-      trackBuses.set(trk.id, { input, eqLow, eqHigh, panner, fader, revSend, delSend, fxProcessors: trackFx.processors, analyser: trkAnalyser });
+      trackBuses.set(trk.id, { input, eqLow, eqHigh, panner, fader, preMeterGain, preAnalyser, postAnalyser, revSend, delSend, fxProcessors: trackFx.processors });
     }
 
-    return { masterGain, masterInput, limiter, masterFxProcessors: masterFx.processors, reverbWet, delayNode, delayFb, delayWet, analyser, trackBuses };
+    return { masterGain, masterInput, masterPreMeterGain, masterPreAnalyser, masterPostAnalyser, limiter, masterFxProcessors: masterFx.processors, reverbWet, delayNode, delayFb, delayWet, trackBuses };
   }
 
   function ensureLiveAudio() {
@@ -1229,7 +1309,8 @@
     }
     if (!liveBus) {
       liveBus = createAudioBus(liveCtx, project);
-      liveAnalyser = liveBus.analyser;
+      liveAnalyserL = liveBus.masterPostAnalyser ? liveBus.masterPostAnalyser.left : null;
+      liveAnalyserR = liveBus.masterPostAnalyser ? liveBus.masterPostAnalyser.right : null;
     }
     return liveCtx;
   }
@@ -1242,13 +1323,15 @@
       } catch {}
     }
     liveBus = createAudioBus(liveCtx, project);
-    liveAnalyser = liveBus.analyser;
+    liveAnalyserL = liveBus.masterPostAnalyser ? liveBus.masterPostAnalyser.left : null;
+    liveAnalyserR = liveBus.masterPostAnalyser ? liveBus.masterPostAnalyser.right : null;
   }
 
   function syncLiveBusParams() {
     if (!liveBus || !liveCtx) return;
     const t = liveCtx.currentTime;
     liveBus.masterGain.gain.setTargetAtTime(clamp(project.masterVolume ?? 0.85, 0, 1.2), t, 0.015);
+    liveBus.masterPreMeterGain.gain.setTargetAtTime(clamp(project.masterVolume ?? 0.85, 0, 1.2), t, 0.015);
     liveBus.reverbWet.gain.setTargetAtTime(clamp(project.reverbMix ?? 0.25, 0, 1), t, 0.02);
     liveBus.delayWet.gain.setTargetAtTime(clamp(project.delayMix ?? 0.18, 0, 1), t, 0.02);
     liveBus.delayNode.delayTime.setTargetAtTime(clamp(project.delayTime ?? 0.375, 0.02, 1.5), t, 0.02);
@@ -1260,6 +1343,7 @@
       if (!tb) continue;
       const audibleVol = isTrackAudible(trk) ? clamp(trk.volume ?? 0.8, 0, 1.2) : 0;
       tb.fader.gain.setTargetAtTime(audibleVol, t, 0.01);
+      tb.preMeterGain.gain.setTargetAtTime(audibleVol, t, 0.01);
       tb.panner.pan.setTargetAtTime(clamp(trk.pan ?? 0, -1, 1), t, 0.015);
       tb.eqLow.gain.setTargetAtTime(clamp(trk.eqLow ?? 0, -12, 12), t, 0.02);
       tb.eqHigh.gain.setTargetAtTime(clamp(trk.eqHigh ?? 0, -12, 12), t, 0.02);
@@ -1840,6 +1924,8 @@
     });
     selectedTrackId = project.tracks[0]?.id || null;
     selectedClipId = project.tracks[0]?.clips[0]?.id || null;
+    selectedMixerFxTarget = 'master';
+    mixerMeterModes.clear();
     saveAutosave();
     rebuildLiveBus();
     renderAll();
@@ -2953,13 +3039,54 @@
     if (key === 'makeup') return `${Number(value).toFixed(1)} dB`;
     if (key === 'threshold') return `${Number(value).toFixed(1)} dB`;
     if (key === 'ratio') return `${Number(value).toFixed(1)}:1`;
-    if (key === 'mix') return `${Math.round(Number(value) * 100)}%`;
+    if (key === 'mix' || key === 'width') return `${Math.round(Number(value) * 100)}%`;
     return `${Number(value).toFixed(2)}s`;
   }
 
-  function renderEffectRack(container, chain, target, onRefresh) {
+  function getMixerMeterMode(target) {
+    return mixerMeterModes.get(target) === 'pre' ? 'pre' : 'post';
+  }
+
+  function meterModeSwitchMarkup(target) {
+    const isPostFx = getMixerMeterMode(target) === 'post';
+    const label = isPostFx
+      ? 'Meter mode is post-FX. Switch to pre-FX.'
+      : 'Meter mode is pre-FX. Switch to post-FX.';
+    return `<div class="tt-meter-mode daw-strip-meter-mode">
+      <svg class="tt-meter-mode-icon daw-strip-meter-mode-icon${isPostFx ? '' : ' is-selected'}" data-meter-mode-icon="pre" viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M2 12h4l3-7 4 14 4-10 3 6h2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+      <button type="button" class="tt-meter-mode-toggle daw-strip-meter-mode-toggle" role="switch" data-meter-mode-target="${escapeHtml(target)}" aria-checked="${isPostFx}" aria-label="${label}" title="Switch between pre-FX and post-FX metering"><span class="tt-meter-mode-knob" aria-hidden="true"></span></button>
+      <svg class="tt-meter-mode-icon daw-strip-meter-mode-icon${isPostFx ? ' is-selected' : ''}" data-meter-mode-icon="post" viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M5 3v18M12 3v18M19 3v18M2 8h6M9 15h6M16 10h6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+      </svg>
+    </div>`;
+  }
+
+  function bindMeterModeSwitch(button, target) {
+    button.addEventListener('click', event => {
+      event.stopPropagation();
+      mixerMeterModes.set(target, getMixerMeterMode(target) === 'post' ? 'pre' : 'post');
+      const isPostFx = getMixerMeterMode(target) === 'post';
+      button.setAttribute('aria-checked', String(isPostFx));
+      button.parentElement
+        .querySelector('[data-meter-mode-icon="pre"]')
+        .classList.toggle('is-selected', !isPostFx);
+      button.parentElement
+        .querySelector('[data-meter-mode-icon="post"]')
+        .classList.toggle('is-selected', isPostFx);
+      button.setAttribute(
+        'aria-label',
+        isPostFx
+          ? 'Meter mode is post-FX. Switch to pre-FX.'
+          : 'Meter mode is pre-FX. Switch to post-FX.'
+      );
+    });
+  }
+
+  function renderEffectRack(container, chain, target, onRefresh, trackName = '') {
     if (!container) return;
-    const title = target === 'master' ? 'MASTER EFFECTS' : 'TRACK EFFECTS';
+    const title = target === 'master' ? 'MASTER EFFECTS' : `TRACK EFFECTS · ${escapeHtml(trackName)}`;
     const targetLabel = target === 'master' ? 'master' : 'track';
     container.innerHTML = `
       <div class="daw-fx-rack-head">
@@ -3112,7 +3239,6 @@
         </div>
       `}
 
-      <div class="daw-effect-rack" id="dawTrackFxRack"></div>
       <div class="daw-audition-keys" id="dawAuditionKeys"></div>
     `;
 
@@ -3158,7 +3284,6 @@
     }
 
     initializeRotaryKnobs(wrap);
-    renderEffectRack($('#dawTrackFxRack'), trk.fxChain, 'track', renderSynthRack);
     wrap.querySelectorAll('[data-param]').forEach(input => {
       const key = input.dataset.param;
       input.addEventListener('input', () => {
@@ -3197,8 +3322,17 @@
   /* ---------------------------------------------------------
      Mixer & Master FX
      --------------------------------------------------------- */
+  function selectMixerFxTarget(target) {
+    if (selectedMixerFxTarget === target) return;
+    selectedMixerFxTarget = target;
+    renderMixer();
+  }
+
   function renderMixer() {
     els.detailBody.innerHTML = '';
+    if (selectedMixerFxTarget !== 'master' && !project.tracks.some(trk => trk.id === selectedMixerFxTarget)) {
+      selectedMixerFxTarget = 'master';
+    }
     const workspace = document.createElement('div');
     workspace.className = 'daw-mixer-workspace';
     const wrap = document.createElement('div');
@@ -3206,7 +3340,8 @@
 
     project.tracks.forEach(trk => {
       const strip = document.createElement('div');
-      strip.className = 'daw-strip' + (trk.id === selectedTrackId ? ' is-selected' : '');
+      strip.className = 'daw-strip' + (trk.id === selectedMixerFxTarget ? ' is-selected' : '');
+      strip.title = `Click to edit effects for ${trk.name}`;
       strip.style.setProperty('--trk-color', trk.color);
       strip.innerHTML = `
         <div class="daw-strip-body">
@@ -3237,13 +3372,18 @@
             <div class="daw-strip-ms">
               <button type="button" class="daw-ms-btn ${trk.mute ? 'is-mute' : ''}" data-act="mute">M</button>
               <button type="button" class="daw-ms-btn ${trk.solo ? 'is-solo' : ''}" data-act="solo">S</button>
+              ${meterModeSwitchMarkup(trk.id)}
             </div>
           </div>
-          <div class="daw-strip-meter" title="Track Level">
-            <div class="daw-strip-meter-fill" data-meter-trk="${trk.id}"></div>
+          <div class="daw-strip-meter-wrap">
+            <div class="daw-strip-meter" title="Stereo track level (left / right)">
+              <div class="daw-strip-meter-channel" title="Left channel"><div class="daw-strip-meter-fill" data-meter-trk-l="${escapeHtml(trk.id)}"></div></div>
+              <div class="daw-strip-meter-channel" title="Right channel"><div class="daw-strip-meter-fill" data-meter-trk-r="${escapeHtml(trk.id)}"></div></div>
+            </div>
           </div>
         </div>
       `;
+      bindMeterModeSwitch(strip.querySelector('.daw-strip-meter-mode-toggle'), trk.id);
 
       initializeRotaryKnobs(strip);
       strip.querySelectorAll('[data-m]').forEach(inp => {
@@ -3272,12 +3412,18 @@
         renderArrangement();
         renderMixer();
       });
+      strip.addEventListener('click', event => {
+        if (event.target.closest('button, input, label, .daw-knob-wrap')) return;
+        selectMixerFxTarget(trk.id);
+      });
 
       wrap.appendChild(strip);
     });
 
     const master = document.createElement('div');
     master.className = 'daw-strip daw-strip-master';
+    if (selectedMixerFxTarget === 'master') master.classList.add('is-selected');
+    master.title = 'Click to edit master effects';
     master.innerHTML = `
       <div class="daw-strip-body">
         <div class="daw-strip-main">
@@ -3301,12 +3447,19 @@
             ${rotaryInputMarkup(0, 1.2, 0.01, project.masterVolume, 'data-fx', 'masterVolume', 'Master Volume')}
             <span class="daw-fader-val">${Math.round(project.masterVolume * 100)}%</span>
           </div>
+          <div class="daw-strip-ms daw-strip-ms-master">
+            ${meterModeSwitchMarkup('master')}
+          </div>
         </div>
-        <div class="daw-strip-meter" title="Master Level">
-          <div class="daw-strip-meter-fill" id="dawMixerMasterMeter"></div>
+        <div class="daw-strip-meter-wrap">
+          <div class="daw-strip-meter" title="Stereo master level (left / right)">
+            <div class="daw-strip-meter-channel" title="Left channel"><div class="daw-strip-meter-fill" id="dawMixerMasterMeterL"></div></div>
+            <div class="daw-strip-meter-channel" title="Right channel"><div class="daw-strip-meter-fill" id="dawMixerMasterMeterR"></div></div>
+          </div>
         </div>
       </div>
     `;
+    bindMeterModeSwitch(master.querySelector('.daw-strip-meter-mode-toggle'), 'master');
     initializeRotaryKnobs(master);
     master.querySelectorAll('[data-fx]').forEach(inp => {
       inp.addEventListener('input', () => {
@@ -3319,14 +3472,23 @@
         saveAutosave();
       });
     });
+    master.addEventListener('click', event => {
+      if (event.target.closest('button, input, label, .daw-knob-wrap')) return;
+      selectMixerFxTarget('master');
+    });
 
     wrap.appendChild(master);
     workspace.appendChild(wrap);
-    const masterEffects = document.createElement('div');
-    masterEffects.className = 'daw-effect-rack daw-master-effect-rack';
-    workspace.appendChild(masterEffects);
+    const fxRack = document.createElement('div');
+    fxRack.className = 'daw-effect-rack daw-mixer-effect-rack';
+    workspace.appendChild(fxRack);
     els.detailBody.appendChild(workspace);
-    renderEffectRack(masterEffects, project.masterFxChain, 'master', renderMixer);
+    if (selectedMixerFxTarget === 'master') {
+      renderEffectRack(fxRack, project.masterFxChain, 'master', renderMixer);
+    } else {
+      const selectedTrack = project.tracks.find(trk => trk.id === selectedMixerFxTarget);
+      renderEffectRack(fxRack, selectedTrack.fxChain, 'track', renderMixer, selectedTrack.name);
+    }
   }
 
   /* ---------------------------------------------------------
@@ -3384,26 +3546,46 @@
 
   function startVisualLoop() {
     cancelAnimationFrame(rafId);
-    const masterData = liveAnalyser ? new Uint8Array(liveAnalyser.frequencyBinCount) : null;
-    const trkData = new Uint8Array(64);
+    const masterDataL = new Uint8Array(256);
+    const masterDataR = new Uint8Array(256);
+    const trkDataL = new Uint8Array(128);
+    const trkDataR = new Uint8Array(128);
 
     const tick = () => {
       if (!isOpen) return;
       updatePlayheads();
 
-      const masterPct = isPlaying ? readPeakPercent(liveAnalyser, masterData) : 0;
+      const masterPctL = isPlaying ? readPeakPercent(liveAnalyserL, masterDataL) : 0;
+      const masterPctR = isPlaying ? readPeakPercent(liveAnalyserR, masterDataR) : 0;
       if (els.meterL && els.meterR) {
-        els.meterL.style.setProperty('--lvl', masterPct + '%');
-        els.meterR.style.setProperty('--lvl', Math.max(0, masterPct - 3) + '%');
+        els.meterL.style.setProperty('--lvl', masterPctL + '%');
+        els.meterR.style.setProperty('--lvl', masterPctR + '%');
       }
 
       if (activeDetailTab === 'mixer') {
-        const mixerMaster = $('#dawMixerMasterMeter');
-        if (mixerMaster) mixerMaster.style.setProperty('--lvl', masterPct + '%');
+        const mixerMasterL = $('#dawMixerMasterMeterL');
+        const mixerMasterR = $('#dawMixerMasterMeterR');
+        const masterMeterMode = getMixerMeterMode('master');
+        const masterMeterPair = liveBus
+          ? (masterMeterMode === 'pre' ? liveBus.masterPreAnalyser : liveBus.masterPostAnalyser)
+          : null;
+        const mixerMasterPctL = isPlaying && masterMeterPair ? readPeakPercent(masterMeterPair.left, masterDataL) : 0;
+        const mixerMasterPctR = isPlaying && masterMeterPair ? readPeakPercent(masterMeterPair.right, masterDataR) : 0;
+        if (mixerMasterL) mixerMasterL.style.setProperty('--lvl', mixerMasterPctL + '%');
+        if (mixerMasterR) mixerMasterR.style.setProperty('--lvl', mixerMasterPctR + '%');
         if (liveBus) {
-          els.detailBody.querySelectorAll('[data-meter-trk]').forEach(el => {
-            const tb = liveBus.trackBuses.get(el.dataset.meterTrk);
-            const pct = isPlaying && tb && tb.analyser ? readPeakPercent(tb.analyser, trkData) : 0;
+          els.detailBody.querySelectorAll('[data-meter-trk-l]').forEach(el => {
+            const tb = liveBus.trackBuses.get(el.dataset.meterTrkL);
+            const mode = getMixerMeterMode(el.dataset.meterTrkL);
+            const pair = tb ? (mode === 'pre' ? tb.preAnalyser : tb.postAnalyser) : null;
+            const pct = isPlaying && pair ? readPeakPercent(pair.left, trkDataL) : 0;
+            el.style.setProperty('--lvl', pct + '%');
+          });
+          els.detailBody.querySelectorAll('[data-meter-trk-r]').forEach(el => {
+            const tb = liveBus.trackBuses.get(el.dataset.meterTrkR);
+            const mode = getMixerMeterMode(el.dataset.meterTrkR);
+            const pair = tb ? (mode === 'pre' ? tb.preAnalyser : tb.postAnalyser) : null;
+            const pct = isPlaying && pair ? readPeakPercent(pair.right, trkDataR) : 0;
             el.style.setProperty('--lvl', pct + '%');
           });
         }
