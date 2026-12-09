@@ -211,7 +211,7 @@
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
-    max-width: 120px;
+    max-width: 250px;
 }
 .daw-cselect-chev {
     display: inline-flex;
@@ -262,7 +262,7 @@
 /* Track Color Picker Popover */
 .daw-color-menu {
     display: grid;
-    grid-template-columns: repeat(4, 24px);
+    grid-template-columns: repeat(8, 22px);
     gap: 5px;
     padding: 6px;
     min-width: 0 !important;
@@ -389,6 +389,7 @@
 
 .daw-arr-body {
     display: flex;
+    align-items: flex-start;
     flex: 1;
     overflow-y: auto;
     overflow-x: hidden;
@@ -396,6 +397,7 @@
 
 .daw-track-list {
     width: 230px;
+    min-height: 100%;
     flex-shrink: 0;
     border-right: 1px solid #333330;
     background: #1b1b19;
@@ -496,6 +498,8 @@
 
 .daw-timeline-scroll {
     flex: 1;
+    min-width: 0;
+    min-height: 100%;
     overflow-x: auto;
     overflow-y: hidden;
     position: relative;
@@ -551,7 +555,7 @@
 .daw-clip-preview {
     position: relative;
     height: 28px;
-    margin: 0 3px;
+    margin: 0 11px 0 3px;
 }
 .daw-clip-dot {
     position: absolute;
@@ -1253,6 +1257,15 @@
     background: #22221f;
     border: 1px solid #3a3a35;
 }
+.daw-fx-unit.is-eq {
+     flex: 1 1 100%;
+     max-width: none;
+}
+.daw-fx-unit.is-eq .daw-fx-controls {
+     grid-template-columns: repeat(6, minmax(48px, 1fr));
+     grid-template-rows: repeat(3, auto);
+     grid-auto-flow: column;
+}
 .daw-fx-unit-head {
     display: flex;
     align-items: center;
@@ -1306,6 +1319,15 @@
 .daw-fx-ctrl em {
     font-size: .56rem;
     white-space: nowrap;
+}
+.daw-imager-scope {
+    display: block;
+    width: 120px;
+    height: 120px;
+    max-width: 100%;
+    margin: 0 auto .6rem;
+    background: #101410;
+    border: 1px solid #393934;
 }
 .daw-imager-display {
     margin: 0 0 .6rem;
@@ -1508,3 +1530,19 @@ html.high-contrast .daw-knob-face::after {
 html.high-contrast .daw-rotary:focus-visible + .daw-knob-face {
     outline-color: #ffff00;
 }
+
+.daw-rack-list { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
+.daw-rack-item { padding: 6px 12px; border: 1px solid rgba(255,255,255,0.18); border-radius: 6px; background: rgba(255,255,255,0.05); color: inherit; font: inherit; font-size: 12px; letter-spacing: 0.08em; cursor: pointer; }
+.daw-rack-item:hover { background: rgba(255,255,255,0.12); }
+.daw-rack-item.is-active { border-color: #f5a623; color: #f5a623; background: rgba(245,166,35,0.12); }
+.daw-sample-rack { display: flex; flex-direction: column; gap: 8px; height: 100%; }
+.daw-sample-bar { display: flex; gap: 8px; align-items: center; }
+.daw-sample-search { flex: 1; min-width: 0; }
+.daw-sample-drop { flex: 1; min-height: 80px; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; padding: 8px; border: 1px dashed rgba(255,255,255,0.2); border-radius: 8px; }
+.daw-sample-drop.is-dragover { border-color: #f5a623; background: rgba(245,166,35,0.08); }
+.daw-sample-item { display: flex; align-items: center; justify-content: space-between; gap: 8px; text-align: left; }
+.daw-sample-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.daw-sample-del { background: none; border: 0; color: inherit; cursor: pointer; font-size: 16px; opacity: 0.6; }
+.daw-sample-del:hover { opacity: 1; }
+
+.daw-clip-name-input { width: 130px; font-size: .72rem; padding: .2rem .4rem; }

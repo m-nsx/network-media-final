@@ -100,24 +100,56 @@ function resolveAssetPath(value, defaultDir = DISCS_DIR) {
   return defaultDir + value.replace(/^\.\//, '');
 }
 
-function normalizeDisc(item, index) {
+function normalizeTrack(item, index, album = {}) {
   const raw = typeof item === 'string' ? { file: item } : (item || {});
   const fileOrSrc = raw.src || raw.file || '';
   if (!fileOrSrc) return null;
-  const pal = CFG.palettes[index % CFG.palettes.length];
+  const pal = album.palette || CFG.palettes[index % CFG.palettes.length];
   const src = resolveAssetPath(fileOrSrc, DISCS_DIR);
   return {
     id: raw.id || `disc-${String(index + 1).padStart(3, '0')}`,
     title: raw.title || titleFromFilename(fileOrSrc),
-    artist: raw.artist || CFG.defaultArtist,
+    artist: raw.artist || album.artist || CFG.defaultArtist,
     src,
-    cover: raw.cover ? resolveAssetPath(raw.cover, DISCS_DIR) : '',
+    cover: resolveAssetPath(raw.cover || album.cover || '', DISCS_DIR),
+    art: CFG.artStyles.includes(raw.art) ? raw.art : (album.art || CFG.artStyles[index % CFG.artStyles.length]),
+    bg: raw.bg || album.bg || pal.bg,
+    fg: raw.fg || album.fg || pal.fg,
+    ac: raw.ac || album.ac || pal.ac,
+    label: raw.label || album.label || pal.label,
+    ink: raw.ink || album.ink || pal.ink,
+  };
+}
+
+function normalizeAlbum(item, index) {
+  const raw = typeof item === 'string' ? { tracks: [{ file: item }] } : (item || {});
+  const rawTracks = Array.isArray(raw.tracks) ? raw.tracks : [raw];
+  const palette = CFG.palettes[index % CFG.palettes.length];
+  const shared = {
+    artist: raw.artist || CFG.defaultArtist,
+    cover: raw.cover || '',
     art: CFG.artStyles.includes(raw.art) ? raw.art : CFG.artStyles[index % CFG.artStyles.length],
-    bg: raw.bg || pal.bg,
-    fg: raw.fg || pal.fg,
-    ac: raw.ac || pal.ac,
-    label: raw.label || pal.label,
-    ink: raw.ink || pal.ink,
+    bg: raw.bg || palette.bg,
+    fg: raw.fg || palette.fg,
+    ac: raw.ac || palette.ac,
+    label: raw.label || palette.label,
+    ink: raw.ink || palette.ink,
+    palette,
+  };
+  const tracks = rawTracks.map((track, trackIndex) => normalizeTrack(track, trackIndex, shared)).filter(Boolean);
+  if (!tracks.length) return null;
+  return {
+    id: raw.id || `album-${String(index + 1).padStart(3, '0')}`,
+    title: raw.title || tracks[0].title,
+    artist: shared.artist,
+    cover: resolveAssetPath(shared.cover, DISCS_DIR),
+    art: shared.art,
+    bg: shared.bg,
+    fg: shared.fg,
+    ac: shared.ac,
+    label: shared.label,
+    ink: shared.ink,
+    tracks,
   };
 }
 
@@ -126,8 +158,8 @@ async function fetchManifestDiscs() {
     const res = await fetch(DISCS_MANIFEST, { cache: 'no-store' });
     if (!res.ok) return [];
     const data = await res.json();
-    const list = Array.isArray(data) ? data : (Array.isArray(data.tracks) ? data.tracks : []);
-    return list.map(normalizeDisc).filter(Boolean);
+    const list = Array.isArray(data) ? data : (Array.isArray(data.albums) ? data.albums : []);
+    return list.map(normalizeAlbum).filter(Boolean);
   } catch {
     return [];
   }
@@ -147,7 +179,7 @@ async function fetchDirectoryDiscs() {
       const clean = decodeURIComponent(href.split('?')[0].split('#')[0]);
       if (AUDIO_EXT_RE.test(clean)) files.push(clean.replace(/^.*\//, ''));
     });
-    return [...new Set(files)].map((f, i) => normalizeDisc(f, i)).filter(Boolean);
+    return [...new Set(files)].map((f, i) => normalizeAlbum(f, i)).filter(Boolean);
   } catch {
     return [];
   }
@@ -158,9 +190,10 @@ async function loadDiscs() {
   if (location.protocol === 'file:') {
     const localManifest = window.LOCAL_DISC_MANIFEST;
     if (Array.isArray(localManifest)) {
-      baseDiscs = localManifest.map(normalizeDisc).filter(Boolean);
+      const source = localManifest[0]?.album !== undefined ? localManifest.map(entry => entry.album) : localManifest;
+      baseDiscs = source.map(normalizeAlbum).filter(Boolean);
     } else {
-      console.error('Local disc manifest is unavailable.');
+      baseDiscs = await fetchManifestDiscs();
     }
   } else {
     const fromManifest = await fetchManifestDiscs();
@@ -196,6 +229,9 @@ function userRecordToDisc(rec) {
   const src = rec.blob ? URL.createObjectURL(rec.blob) : '';
   return {
     id: rec.id,
+    albumId: rec.albumId || rec.id,
+    albumTitle: rec.albumTitle || rec.title,
+    trackIndex: rec.trackIndex || 0,
     title: rec.title,
     artist: rec.artist || 'LOCAL',
     src,
@@ -218,7 +254,31 @@ async function loadUserDiscs() {
       const req = tx.objectStore(USER_DB_STORE).getAll();
       req.onsuccess = () => {
         const list = (req.result || []).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
-        resolve(list.map(userRecordToDisc));
+        const groups = new Map();
+        list.forEach(record => {
+          const track = userRecordToDisc(record);
+          const key = track.albumId;
+          if (!groups.has(key)) groups.set(key, []);
+          groups.get(key).push(track);
+        });
+        resolve(Array.from(groups.entries()).map(([id, tracks], index) => {
+          tracks.sort((a, b) => a.trackIndex - b.trackIndex);
+          const first = tracks[0];
+          return {
+            id,
+            title: first.albumTitle,
+            artist: first.artist,
+            cover: '',
+            art: first.art,
+            bg: first.bg,
+            fg: first.fg,
+            ac: first.ac,
+            label: first.label,
+            ink: first.ink,
+            isUser: true,
+            tracks,
+          };
+        }));
       };
       req.onerror = () => resolve([]);
     });
@@ -228,10 +288,13 @@ async function loadUserDiscs() {
 }
 
 async function saveUserDisc(file, meta = {}) {
-  const art = CFG.artStyles[Math.floor(Math.random() * CFG.artStyles.length)];
-  const pal = CFG.palettes[Math.floor(Math.random() * CFG.palettes.length)];
+  const art = meta.art || CFG.artStyles[Math.floor(Math.random() * CFG.artStyles.length)];
+  const pal = meta.palette || CFG.palettes[Math.floor(Math.random() * CFG.palettes.length)];
   const rec = {
     id: 'usr-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 6),
+    albumId: meta.albumId || ('album-usr-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 6)),
+    albumTitle: (meta.albumTitle && String(meta.albumTitle).trim()) || (meta.title && String(meta.title).trim()) || titleFromFilename(file.name),
+    trackIndex: Number.isInteger(meta.trackIndex) ? meta.trackIndex : 0,
     title: (meta.title && String(meta.title).trim()) || titleFromFilename(file.name),
     artist: (meta.artist && String(meta.artist).trim()) || 'LOCAL',
     art,
@@ -729,7 +792,7 @@ const seek = $('#seek'), vol = $('#vol'), tCur = $('#tCur'), tDur = $('#tDur');
 const speedEl = $('#speed'), speedReset = $('#speedReset');
 const btnPlay = $('#btnPlay'), btnStop = $('#btnStop'), btnEject = $('#btnEject');
 const overlay = $('#overlay'), backdrop = $('#backdrop'), hero = $('#hero'), heroFront = $('#heroFront'), heroVinyl = $('#heroVinyl');
-const heroUI = $('#heroUI'), heroHint = $('#heroHint'), heroCancel = $('#heroCancel');
+const heroUI = $('#heroUI'), heroHint = $('#heroHint');
 const toastEl = $('#toast');
 const btnPreview = $('#btnPreview'), previewState = $('#previewState');
 const btnUploadAudio = $('#btnUploadAudio'), userAudioInput = $('#userAudioInput');
@@ -757,36 +820,38 @@ function createSlotElement(a, i) {
   const slot = document.createElement('div');
   slot.className = 'slot' + (a.isUser ? ' is-user' : '');
   slot.style.setProperty('--i', i);
-  slot.innerHTML = `<button type="button" class="sleeve" aria-label="Select sleeve ${escapeAttr(a.title)} by ${escapeAttr(a.artist)}">${coverMarkup(a)}</button>
+  slot.innerHTML = `<button type="button" class="sleeve" aria-label="Select album ${escapeAttr(a.title)} by ${escapeAttr(a.artist)}">${coverMarkup(a)}</button>
                     <span class="sleeve-tag">${escapeAttr(a.title)}</span>`;
   const btn = slot.firstElementChild;
   btn.addEventListener('click', () => pick(a, slot, btn));
-  btn.addEventListener('mouseenter', () => { hoveredAlbum = a; syncPreview(); });
-  btn.addEventListener('mouseleave', () => { if (hoveredAlbum === a) { hoveredAlbum = null; syncPreview(); } });
-  btn.addEventListener('focus', () => { hoveredAlbum = a; syncPreview(); });
-  btn.addEventListener('blur', () => { if (hoveredAlbum === a) { hoveredAlbum = null; syncPreview(); } });
+  btn.addEventListener('mouseenter', () => { hoveredAlbum = a.tracks[0]; syncPreview(); });
+  btn.addEventListener('mouseleave', () => { if (hoveredAlbum === a.tracks[0]) { hoveredAlbum = null; syncPreview(); } });
+  btn.addEventListener('focus', () => { hoveredAlbum = a.tracks[0]; syncPreview(); });
+  btn.addEventListener('blur', () => { if (hoveredAlbum === a.tracks[0]) { hoveredAlbum = null; syncPreview(); } });
 
   if (a.isUser) {
     const rm = document.createElement('button');
     rm.type = 'button';
     rm.className = 'slot-remove';
     rm.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 7h16M10 11v6m4-6v6M6 7l1 14h10l1-14M9 7V4h6v3" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-    rm.setAttribute('aria-label', `Remove ${a.title}`);
-    rm.title = 'Remove track';
+    rm.setAttribute('aria-label', `Remove album ${a.title}`);
+    rm.title = 'Remove album';
     rm.addEventListener('click', async (e) => {
       e.stopPropagation();
-      if ((deck.album && deck.album.id === a.id) || (sel && sel.album && sel.album.id === a.id)) {
+      if ((deck.album && a.tracks.some(track => track.id === deck.album.id)) || (sel && sel.album.id === a.id)) {
         toast('Eject this disc before removing it.');
         return;
       }
       try {
-        await deleteUserDisc(a.id);
-        if (a.src && a.src.startsWith('blob:')) URL.revokeObjectURL(a.src);
-        if (hoveredAlbum === a) { hoveredAlbum = null; syncPreview(); }
+        await Promise.all(a.tracks.map(track => deleteUserDisc(track.id)));
+        a.tracks.forEach(track => {
+          if (track.src && track.src.startsWith('blob:')) URL.revokeObjectURL(track.src);
+        });
+        if (a.tracks.includes(hoveredAlbum)) { hoveredAlbum = null; syncPreview(); }
         slot.remove();
-        toast(`Removed "${a.title}".`);
+        toast(`Removed album "${a.title}".`);
       } catch {
-        toast('Unable to remove track.');
+        toast('Unable to remove album.');
       }
     });
     slot.appendChild(rm);
@@ -805,6 +870,25 @@ function renderShelf(discs) {
   });
 }
 
+function userAlbumFromTracks(tracks, meta) {
+  if (!tracks.length) return null;
+  const first = tracks[0];
+  return {
+    id: meta.albumId,
+    title: meta.albumTitle,
+    artist: first.artist,
+    cover: '',
+    art: first.art,
+    bg: first.bg,
+    fg: first.fg,
+    ac: first.ac,
+    label: first.label,
+    ink: first.ink,
+    isUser: true,
+    tracks,
+  };
+}
+
 async function handleUserAudioFiles(fileList) {
   const files = Array.from(fileList || []).filter(file => isAudioFile(file) || isMidiFile(file));
   if (!files.length) {
@@ -814,23 +898,36 @@ async function handleUserAudioFiles(fileList) {
   const emptyMsg = shelfEl.querySelector('.shelf-empty');
   if (emptyMsg) emptyMsg.remove();
 
+  const baseTitle = titleFromFilename(files[0].name);
+  const albumMeta = {
+    albumId: 'album-usr-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 6),
+    albumTitle: files.length === 1 ? baseTitle : `${baseTitle} + ${files.length - 1} more`,
+    art: CFG.artStyles[Math.floor(Math.random() * CFG.artStyles.length)],
+    palette: CFG.palettes[Math.floor(Math.random() * CFG.palettes.length)],
+  };
   const addedTitles = [];
-  for (const file of files) {
+  const addedTracks = [];
+  for (let index = 0; index < files.length; index++) {
+    const file = files[index];
     try {
       const playableFile = isMidiFile(file) ? await convertMidiToAudioFile(file) : file;
-      const disc = await saveUserDisc(playableFile);
-      const idx = shelfEl.querySelectorAll('.slot').length;
-      shelfEl.appendChild(createSlotElement(disc, Math.min(idx, 6)));
+      const disc = await saveUserDisc(playableFile, { ...albumMeta, trackIndex: index });
+      addedTracks.push(disc);
       addedTitles.push(titleFromFilename(file.name));
     } catch (error) {
       console.error(`Unable to convert or save "${file.name}".`, error);
       toast(`Could not convert or save "${file.name}".`);
     }
   }
+  if (addedTracks.length) {
+    const album = userAlbumFromTracks(addedTracks, albumMeta);
+    const idx = shelfEl.querySelectorAll('.slot').length;
+    shelfEl.appendChild(createSlotElement(album, Math.min(idx, 6)));
+  }
   if (addedTitles.length === 1) {
     toast(`Added "${addedTitles[0]}" to shelf.`);
   } else if (addedTitles.length > 1) {
-    toast(`Added ${addedTitles.length} tracks to shelf.`);
+    toast(`Added album "${albumMeta.albumTitle}" with ${addedTitles.length} tracks.`);
   }
 }
 
@@ -1040,6 +1137,15 @@ function playBlockedDiscSound() {
   });
 }
 
+const discHoverSound = new Audio('assets/sounds/ui/mini.mp3');
+discHoverSound.preload = 'auto';
+
+function playDiscHoverSound() {
+  if (previewEnabled) return;
+  discHoverSound.currentTime = 0;
+  discHoverSound.play().catch(() => {});
+}
+
 const REST = CFG.playback.restingArmAngle;
 const SPIN = CFG.playback.spinSpeedDegPerSec;
 const MIN_RATE = CFG.playback.minPlaybackRate;
@@ -1052,7 +1158,7 @@ let seekReturn = null;
 let ejectInProgress = false;
 let playStartAt = 0;
 let audioStartTimer = null;
-const deck = { mode: 'empty', album: null, slot: null, ready: false, error: false };
+const deck = { mode: 'empty', album: null, cover: null, slot: null, ready: false, error: false };
 
 function clearAudioStartTimer() {
   if (audioStartTimer) {
@@ -1267,7 +1373,7 @@ function setPitchRate(rate) {
     speedEl.style.setProperty('--p', (((val - 50) / 100) * 100).toFixed(2) + '%');
   }
   if (speedReset) {
-    speedReset.textContent = pitchRate.toFixed(2) + '×';
+    speedReset.querySelector('.pitch-reset-value').textContent = pitchRate.toFixed(2) + '×';
     speedReset.classList.toggle('is-modified', Math.abs(pitchRate - 1) > 0.005);
   }
   if (turntable) turntable.dataset.speed = String(pitchRate);
@@ -1290,7 +1396,7 @@ function setPitchRate(rate) {
     speedEl.style.setProperty('--p', (((val - 50) / 100) * 100).toFixed(2) + '%');
   }
   if (speedReset) {
-    speedReset.textContent = pitchRate.toFixed(2) + '×';
+    speedReset.querySelector('.pitch-reset-value').textContent = pitchRate.toFixed(2) + '×';
     speedReset.classList.toggle('is-modified', Math.abs(pitchRate - 1) > 0.005);
   }
   if (turntable) turntable.dataset.speed = String(pitchRate);
@@ -1329,6 +1435,8 @@ addEventListener('keydown', e => {
   if (playerStopped) return;
   if (e.key === 'Escape' && overlay.classList.contains('is-active')) { cancelPick(); return; }
   if (overlay.classList.contains('is-active')) return;
+  const dawEl = document.getElementById('dawOverlay');
+  if ((dawEl && !dawEl.hidden) || document.body.classList.contains('is-cozy-active')) return;
   const tag = document.activeElement && document.activeElement.tagName;
   if (e.code === 'Space' && !['BUTTON', 'INPUT', 'A', 'TEXTAREA'].includes(tag)) { e.preventDefault(); togglePlay(); }
   if (['ArrowLeft', 'ArrowRight'].includes(e.key) && tag !== 'INPUT' && deck.ready) {
@@ -1363,17 +1471,31 @@ function vinylToHero() {
   heroVinyl.setAttribute('tabindex', '-1');
   hero.insertBefore(heroVinyl, heroFront);
 }
-function buildHero(a) {
+function buildHero(cover, disc = cover) {
   vinylToHero();
   heroVinyl.hidden = false; heroVinyl.style.transform = ''; heroDisc().style.transform = '';
-  heroFront.innerHTML = coverMarkup(a); heroFront.style.transform = '';
-  paintVinyl(heroVinyl, a);
-  $('#heroTitle').textContent = a.title.toUpperCase();
-  hero.setAttribute('aria-label', `Open sleeve ${a.title}`);
+  heroFront.innerHTML = coverMarkup(cover); heroFront.style.transform = '';
+  paintVinyl(heroVinyl, disc);
+  $('#heroTitle').textContent = cover.title.toUpperCase();
+  hero.setAttribute('aria-label', `Open album ${cover.title}`);
 }
-function showUI(text, cancel = true) {
-  heroHint.textContent = text;
-  heroCancel.hidden = !cancel;
+function fitHeroUI() {
+  heroUI.style.translate = '';
+  const r = heroUI.getBoundingClientRect();
+  const room = r.top - (hero.getBoundingClientRect().bottom + 20);
+  const over = Math.min(r.bottom - (innerHeight - 20), Math.max(room, 0));
+  if (over > 0) heroUI.style.translate = `0 ${-over}px`;
+}
+addEventListener('resize', fitHeroUI);
+function showUI(text) {
+  if (heroUI.classList.contains('is-visible') && heroHint.textContent && heroHint.textContent !== text) {
+    // cross-fade with the previous message
+    heroHint.classList.add('is-fading');
+    setTimeout(() => { heroHint.textContent = text; fitHeroUI(); heroHint.classList.remove('is-fading'); }, 200);
+  } else {
+    heroHint.textContent = text;
+    fitHeroUI();
+  }
   heroUI.classList.add('is-visible');
 }
 const hideUI = () => heroUI.classList.remove('is-visible');
@@ -1388,6 +1510,8 @@ function closeOverlay() {
   topbar.classList.remove('is-overlay-active');
   topbar.inert = false;
   hero.style.transform = ''; backdrop.style.opacity = ''; hideUI();
+  hero.classList.remove('is-shifted'); hero.style.translate = '';
+  clearAlbumDiscs();
 }
 overlay.addEventListener('wheel', e => e.preventDefault(), { passive: false });
 
@@ -1411,8 +1535,8 @@ async function ensureVisible(el) {
   await smoothScrollTo(scrollY + r.top + r.height / 2 - (innerHeight + top) / 2);
 }
 
-let sel = null;      // { album, slot }
-let stage = null;    // 'closed' | 'opened' | null
+let sel = null;      // { album, track, slot }
+let stage = null;    // 'closed' | 'opening' | 'opened' | 'choosing' | 'taking' | 'leaving' | null
 
 function isPreviewBlocked() {
   return deck.mode === 'playing' || ejectInProgress || stage === 'taking' || deck.album !== null;
@@ -1540,7 +1664,7 @@ function syncPreview() {
   }
   let target = null;
   if (sel && stage !== 'taking' && stage !== 'leaving') {
-    target = sel.album;
+    target = sel.album.tracks.includes(hoveredAlbum) ? hoveredAlbum : null;
   } else if (!sel && hoveredAlbum) {
     target = hoveredAlbum;
   }
@@ -1605,9 +1729,10 @@ async function pick(album, slot, btn) {
   }
   window.playFocusSound();
   setBusy(true);
-  sel = { album, slot };
+  sel = { album, track: null, slot };
   syncPreview();
   buildHero(album);
+  heroVinyl.hidden = true;
   const from = rc(btn.getBoundingClientRect());
   openOverlay();
   hero.style.transform = 'none';
@@ -1617,34 +1742,174 @@ async function pick(album, slot, btn) {
   anim(backdrop, [{ opacity: 0 }, { opacity: 1 }], { duration: CFG.animations.backdropFadeInMs, easing: 'ease' });
   await anim(hero, [{ transform: flyTf(from, H) }, { transform: 'none' }], { duration: CFG.animations.pickFlyMs });
   stage = 'closed';
+  hoveredAlbum = hero.matches(':hover') ? album.tracks[0] : null;
+  syncPreview();
   hero.classList.add('is-clickable'); hero.tabIndex = 0; hero.focus({ preventScroll: true });
   showUI('Click the sleeve to open it.');
   setBusy(false);
 }
 
-/* 2 — open: the disc slides out of the sleeve */
+/* 2 — open: one disc per track slides out of the sleeve and fans out */
+let albumDiscs = [];
+
+// One shared tooltip above every disc, so overlapping discs never hide it
+const discTip = document.createElement('div');
+discTip.className = 'disc-tip';
+overlay.appendChild(discTip);
+function showDiscTip(d, text) {
+  discTip.textContent = text;
+  const r = d.getBoundingClientRect();
+  discTip.style.maxWidth = `${r.width}px`;
+  discTip.style.left = `${r.left + r.width / 2}px`;
+  const minY = topbar.getBoundingClientRect().bottom + 18 + discTip.offsetHeight;
+  discTip.style.top = `${Math.max(r.top - 16, minY)}px`;
+  discTip.classList.add('is-visible');
+}
+const hideDiscTip = () => discTip.classList.remove('is-visible');
+
+function clearAlbumDiscs() {
+  hideDiscTip();
+  albumDiscs.forEach(d => d.remove());
+  albumDiscs = [];
+  hoveredAlbum = null;
+}
+
+// Gap (px) between the sleeve and the first disc, and between consecutive discs.
+// It shrinks automatically (discs overlap) when the screen is too narrow.
+const ALBUM_DISC_GAP = 24;
+
+function layoutAlbumDiscs() {
+  const n = albumDiscs.length;
+  if (!n) return;
+  const S = hero.offsetWidth, Vd = S * .92;
+  const room = innerWidth * .94 - S - ALBUM_DISC_GAP - Vd;
+  const step = n > 1 ? Math.max(Vd * .22, Math.min(Vd + ALBUM_DISC_GAP, room / (n - 1))) : 0;
+  const first = S / 2 + ALBUM_DISC_GAP + Vd / 2;
+  albumDiscs.forEach((d, i) => {
+    d.style.setProperty('--tx', `${(first + i * step).toFixed(1)}px`);
+    d.style.setProperty('--ty', '0px');
+  });
+  // sleeve + discs form one group centred on the screen: slide the sleeve left
+  const lastRight = first + (n - 1) * step + Vd / 2;
+  heroShift = -(lastRight - S / 2) / 2;
+  if (hero.classList.contains('is-shifted')) hero.style.translate = `${heroShift.toFixed(1)}px 0`;
+}
+let heroShift = 0;
+addEventListener('resize', layoutAlbumDiscs);
+
+function buildAlbumDiscs(album) {
+  clearAlbumDiscs();
+  const many = album.tracks.length > 1;
+  albumDiscs = album.tracks.map((track, i) => {
+    const d = document.createElement('button');
+    d.type = 'button';
+    d.className = 'vinyl album-disc';
+    d.innerHTML = vinylInner();
+    paintVinyl(d, track);
+    d.tabIndex = -1;
+    d.setAttribute('aria-label', `Play ${track.title}`);
+    d.addEventListener('click', e => { e.stopPropagation(); chooseDisc(track, d); });
+    const label = many ? `${String(i + 1).padStart(2, '0')} · ${track.title}` : track.title;
+    const enter = () => { hoveredAlbum = track; playDiscHoverSound(); showDiscTip(d, label); syncPreview(); };
+    const leave = () => { if (hoveredAlbum === track) { hoveredAlbum = null; hideDiscTip(); syncPreview(); } };
+    d.addEventListener('mouseenter', enter);
+    d.addEventListener('mouseleave', leave);
+    d.addEventListener('focus', enter);
+    d.addEventListener('blur', leave);
+    hero.insertBefore(d, heroFront);
+    return d;
+  });
+  layoutAlbumDiscs();
+}
+
+async function fanOutDiscs() {
+  void hero.offsetWidth;
+  hero.classList.add('is-shifted');
+  hero.style.translate = `${heroShift.toFixed(1)}px 0`;
+  albumDiscs.forEach((d, i) => {
+    d.style.transitionDelay = `${T(i * 90)}ms`;
+    d.classList.add('is-moving', 'is-out');
+  });
+  await sleep(760 + (albumDiscs.length - 1) * 90 + 40);
+  albumDiscs.forEach(d => {
+    d.style.transitionDelay = '';
+    d.classList.remove('is-moving');
+    d.classList.add('is-ready');
+    d.tabIndex = 0;
+  });
+}
+
+async function retractDiscs(keep = null) {
+  const others = albumDiscs.filter(d => d !== keep);
+  const wasShifted = hero.classList.contains('is-shifted');
+  hero.classList.remove('is-shifted');
+  hero.style.translate = '';
+  others.reverse().forEach((d, i) => {
+    d.classList.remove('is-ready', 'is-out', 'is-moving');
+    d.classList.add('is-retreating');
+    d.style.transitionDelay = `${T(i * 60)}ms`;
+    d.tabIndex = -1;
+  });
+  await sleep(Math.max(560 + others.length * 60 + 30, wasShifted ? 720 : 0));
+  others.forEach(d => d.remove());
+  albumDiscs = keep ? [keep] : [];
+  hoveredAlbum = null;
+}
+
 async function openSleeve() {
-  if (busy || stage !== 'closed') return;
+  if (busy || stage !== 'closed' || !sel) return;
   window.playFocusSound();
   setBusy(true); stage = 'opening';
   hero.classList.remove('is-clickable'); hero.tabIndex = -1;
+  buildAlbumDiscs(sel.album);
   anim(heroFront, [{ transform: 'translateY(0)' }, { transform: 'translateY(5%)' }, { transform: 'translateY(0)' }], { duration: CFG.animations.openSleeveFrontMs, easing: 'ease-in-out' });
-  await anim(heroVinyl, [
-    { transform: 'translateY(0%)' }, { transform: 'translateY(-67%)' }, { transform: 'translateY(-62%)' }
-  ], { duration: CFG.animations.openSleeveVinylMs, easing: 'ease-out' });
-  heroVinyl.classList.add('is-ready'); heroVinyl.setAttribute('tabindex', '0'); heroVinyl.focus({ preventScroll: true });
+  await fanOutDiscs();
   stage = 'opened';
-  showUI('Click the disc to take it.');
+  hero.classList.add('is-clickable'); hero.tabIndex = 0;
+  showUI(albumDiscs.length > 1 ? 'Hover a disc to see its track, click it to play.' : 'Click the disc to play it.');
   setBusy(false);
 }
 
-/* 3 — take disc: pull completely out between sleeve layers, then fly to turntable */
-async function takeDisc() {
+/* Clicking the sleeve while its discs are out tucks them back in */
+async function closeSleeve() {
   if (busy || stage !== 'opened') return;
+  window.playFocusSound(0.8);
+  setBusy(true); stage = 'closing';
+  hero.classList.remove('is-clickable'); hero.tabIndex = -1;
+  hideDiscTip();
+  showUI('Click the sleeve to open it.');
+  await retractDiscs();
+  await anim(heroFront, [{ transform: 'translateY(0)' }, { transform: 'translateY(3%)' }, { transform: 'translateY(0)' }], { duration: CFG.animations.ejectFrontBounceMs, easing: 'ease-in-out' });
+  stage = 'closed';
+  hero.classList.add('is-clickable'); hero.tabIndex = 0; hero.focus({ preventScroll: true });
+  setBusy(false);
+}
+const onSleeveActivate = () => (stage === 'opened' ? closeSleeve() : openSleeve());
+
+/* 3a — choose a disc: the others slip back in, the chosen one rises to center */
+async function chooseDisc(track, d) {
+  if (busy || stage !== 'opened') return;
+  window.playFocusSound(1.05);
+  setBusy(true); stage = 'choosing';
+  sel.track = track;
+  hideUI();
+  // The chosen disc leaves the sleeve from where it is; the others slip back in
+  const from = rc(d.getBoundingClientRect());
+  albumDiscs = albumDiscs.filter(x => x !== d);
+  d.remove();
+  paintVinyl(heroVinyl, track);
+  heroDisc().style.transform = '';
+  vinylToGlobal(from);
+  const retract = retractDiscs();
+  stage = 'opened'; setBusy(false);
+  takeDisc(track, from, retract);
+}
+/* 3 — take disc: fly straight from its current spot to the turntable */
+async function takeDisc(a, start, retract) {
+  if (busy || stage !== 'opened' || !a) return;
   window.playFocusSound(1.25);
   stage = 'taking'; setBusy(true);
   syncPreview();
-  const a = sel.album;
   const url = a.src;
   if (!url) {
     toast('Unable to play this disc in this browser.');
@@ -1654,11 +1919,6 @@ async function takeDisc() {
     unlockAudio();
   }
   hideUI();
-  heroVinyl.classList.remove('is-ready');
-  await anim(heroVinyl, [{ transform: 'translateY(-62%)' }, { transform: 'translateY(-110%)' }], { duration: Math.round(CFG.animations.openSleeveVinylMs * 0.38), easing: 'ease-in' });
-  const H = hero.getBoundingClientRect();
-  const start = heroVinylClear(H);
-  vinylToGlobal(start);
   await ensureVisible(deckEl);
 
   const target = rc(recordSlot.getBoundingClientRect());
@@ -1671,7 +1931,8 @@ async function takeDisc() {
     anim(disc, [{ transform: 'rotate(0deg)' }, { transform: `rotate(${endRot}deg)` }], { duration: CFG.animations.takeDiscFlyMs, easing: EASE.inout }),
   ]);
   const flySleeve = (async () => {
-    await sleep(CFG.animations.takeSleeveDelayMs);
+    await Promise.all([retract, sleep(CFG.animations.takeSleeveDelayMs)]);
+    const H = hero.getBoundingClientRect();
     anim(backdrop, [{ opacity: 1 }, { opacity: 0 }], { duration: CFG.animations.backdropFadeOutMs, easing: 'ease' });
     await anim(hero, [{ transform: 'none' }, { transform: flyTf(stand, H) }], { duration: CFG.animations.takeSleeveFlyMs, easing: EASE.inout });
   })();
@@ -1683,12 +1944,12 @@ async function takeDisc() {
   disc.style.transform = '';
   heroVinyl.hidden = true;
   nowSleeve.querySelector('svg, img')?.remove();
-  nowSleeve.insertAdjacentHTML('afterbegin', coverMarkup(a));
+  nowSleeve.insertAdjacentHTML('afterbegin', coverMarkup(sel.album));
   nowSleeve.classList.add('has-sleeve');
   closeOverlay(); vinylToHero(); heroVinyl.style.transform = '';
   anim(platterRecord, [{ transform: 'scale(1.035)' }, { transform: 'scale(1)' }], { duration: CFG.animations.platterLandMs }).then(() => { platterRecord.style.transform = ''; });
 
-  deck.album = a; deck.slot = sel.slot;
+  deck.album = a; deck.cover = sel.album; deck.slot = sel.slot;
   deck.ready = audio.readyState >= 1 && !audio.error;
   deck.error = Boolean(audio.error);
   stage = null;
@@ -1700,13 +1961,16 @@ async function takeDisc() {
 
 /* Cancel: return the sleeve to the shelf */
 async function cancelPick() {
-  if (busy || !(stage === 'closed' || stage === 'opened')) return;
+  if (busy || !['closed', 'opened'].includes(stage)) return;
   window.playFocusSound(0.8);
   setBusy(true);
   const was = stage; stage = 'leaving';
   syncPreview();
-  hideUI(); hero.classList.remove('is-clickable'); heroVinyl.classList.remove('is-ready');
-  if (was === 'opened') await anim(heroVinyl, [{ transform: 'translateY(-62%)' }, { transform: 'translateY(0%)' }], { duration: CFG.animations.cancelVinylReturnMs, easing: EASE.inout });
+  hideUI(); hero.classList.remove('is-clickable');
+  if (was === 'opened') {
+    await retractDiscs();
+    await anim(heroFront, [{ transform: 'translateY(0)' }, { transform: 'translateY(3%)' }, { transform: 'translateY(0)' }], { duration: CFG.animations.ejectFrontBounceMs, easing: 'ease-in-out' });
+  }
   const H = hero.getBoundingClientRect();
   const to = rc(sel.slot.getBoundingClientRect());
   anim(backdrop, [{ opacity: 1 }, { opacity: 0 }], { duration: CFG.animations.backdropFadeOutMs, easing: 'ease' });
@@ -1726,7 +1990,7 @@ async function eject() {
   await waitUntil(() => deck.mode === 'ready');
   const a = deck.album, slot = deck.slot;
 
-  buildHero(a);
+  buildHero(deck.cover || a, a);
   heroVinyl.hidden = true;
   openOverlay();
   hero.style.transform = 'none';
@@ -1743,7 +2007,7 @@ async function eject() {
   vinylToGlobal(from);
   platterRecord.hidden = true;
 
-  const out = heroVinylClear(H);
+  const out = { cx: H.left + H.width / 2 + H.width / 2 + ALBUM_DISC_GAP + H.width * .46, cy: H.top + H.height / 2, d: H.width * .92 };
   const pBack = anim(backdrop, [{ opacity: 0 }, { opacity: 1 }], { duration: CFG.animations.backdropFadeInMs, easing: 'ease' });
   const pHero = anim(hero, [{ transform: flyTf(stand, H) }, { transform: 'none' }], { duration: CFG.animations.ejectSleeveFlyMs });
   const pDisc = (async () => {
@@ -1755,10 +2019,12 @@ async function eject() {
   })();
   await Promise.all([pBack, pHero, pDisc]);
 
-  // Disc slides back into the sleeve between hero-back and hero-front
+  // Disc slides back into the sleeve from the right side
   disc.style.transform = '';
-  vinylToHero(); heroVinyl.style.transform = 'translateY(-110%)';
-  await anim(heroVinyl, [{ transform: 'translateY(-110%)' }, { transform: 'translateY(0%)' }], { duration: CFG.animations.ejectVinylInMs, easing: EASE.inout });
+  const sideX = `${(H.width / 2 + ALBUM_DISC_GAP + H.width * .46).toFixed(1)}px`;
+  vinylToHero(); heroVinyl.style.transform = `translateX(${sideX})`;
+  await anim(heroVinyl, [{ transform: `translateX(${sideX})` }, { transform: 'translateX(0)' }], { duration: CFG.animations.ejectVinylInMs, easing: EASE.inout });
+  heroVinyl.style.transform = '';
   await anim(heroFront, [{ transform: 'translateY(0)' }, { transform: 'translateY(3%)' }, { transform: 'translateY(0)' }], { duration: CFG.animations.ejectFrontBounceMs, easing: 'ease-in-out' });
 
   // Sleeve returns to the shelf
@@ -1772,17 +2038,21 @@ async function eject() {
   heroVinyl.style.transform = '';
 
   audio.removeAttribute('src'); audio.load();
-  deck.album = null; deck.slot = null; deck.ready = false; deck.error = false; sel = null;
+  deck.album = null; deck.cover = null; deck.slot = null; deck.ready = false; deck.error = false; sel = null;
   tCur.textContent = '0:00'; tDur.textContent = '0:00'; seek.value = 0; seek.style.setProperty('--p', '0%');
   ejectInProgress = false;
   setMode('empty'); setBusy(false);
 }
 
 /* Overlay interactions */
-hero.addEventListener('click', openSleeve);
-hero.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openSleeve(); } });
-heroVinyl.addEventListener('click', takeDisc);
-heroCancel.addEventListener('click', cancelPick);
+hero.addEventListener('click', onSleeveActivate);
+hero.addEventListener('mouseenter', () => {
+  if (sel && stage === 'closed') { hoveredAlbum = sel.album.tracks[0]; syncPreview(); }
+});
+hero.addEventListener('mouseleave', () => {
+  if (sel && sel.album.tracks.includes(hoveredAlbum)) { hoveredAlbum = null; syncPreview(); }
+});
+hero.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onSleeveActivate(); } });
 backdrop.addEventListener('click', cancelPick);
 
 /* ---------------------------------------------------------
@@ -1802,11 +2072,16 @@ window.MNSX_SHELF = {
     const file = blob instanceof File ? blob : new File([blob], `${safeName}.wav`, { type: blob.type || 'audio/wav' });
     const emptyMsg = shelfEl.querySelector('.shelf-empty');
     if (emptyMsg) emptyMsg.remove();
-    const disc = await saveUserDisc(file, { title: cleanTitle, artist: cleanArtist });
+    const albumMeta = {
+      albumId: 'album-usr-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 6),
+      albumTitle: cleanTitle,
+    };
+    const disc = await saveUserDisc(file, { ...albumMeta, title: cleanTitle, artist: cleanArtist });
+    const album = userAlbumFromTracks([disc], albumMeta);
     const idx = shelfEl.querySelectorAll('.slot').length;
-    shelfEl.appendChild(createSlotElement(disc, Math.min(idx, 6)));
+    shelfEl.appendChild(createSlotElement(album, Math.min(idx, 6)));
     toast(`Added "${cleanTitle}" to shelf.`);
-    return disc;
+    return album;
   },
   toast,
 };

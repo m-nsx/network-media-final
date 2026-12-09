@@ -15,6 +15,7 @@
     <script src="high-contrast.js"></script>
     <script src="navbar.js" defer></script>
     <script src="page-navigation-sound.js" defer></script>
+    <script src="site-disco.js" defer></script>
     <script>document.documentElement.classList.add('is-loading');</script>
     <script src="player-config.js" defer></script>
     <script src="assets/discs/local-manifest.js" defer></script>
@@ -43,6 +44,7 @@
         <div class="room">
 
             <!-- ================= RECORD SHELF ================= -->
+            <div class="shelf-col">
             <section class="panel" id="shelfPanel" aria-labelledby="t-shelf">
                 <div class="shelf" id="shelf"></div>
                 <div class="shelf-bar">
@@ -76,6 +78,8 @@
                     </div>
                 </div>
             </section>
+            <p class="shelf-hint" id="shelfImportHint" aria-hidden="true">import several audio / MIDI files at once to group them into a single album.</p>
+            </div>
 
             <!-- ================= TURNTABLE ================= -->
             <section class="panel" id="turntablePanel" aria-labelledby="t-deck">
@@ -172,9 +176,12 @@
                             </div>
 
                             <div class="pitch-row">
-                                <span class="pitch-label">SPEED</span>
+                                <svg class="pitch-label" viewBox="0 0 24 24" aria-hidden="true">
+                                    <path d="M4.5 18a9 9 0 1 1 15 0M12 14l4-5M8 18h8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+                                    <circle cx="12" cy="14" r="1.3" fill="currentColor"/>
+                                </svg>
                                 <input class="range" id="speed" type="range" min="50" max="150" value="100" step="1" aria-label="Turntable rotation speed">
-                                <button type="button" class="pitch-reset" id="speedReset" title="Reset speed to 1.00×" aria-label="Reset rotation speed to 1.00x">1.00×</button>
+                                <button type="button" class="pitch-reset" id="speedReset" title="Reset speed to 1.00×" aria-label="Reset rotation speed to 1.00x"><span class="pitch-reset-value">1.00×</span></button>
                             </div>
                         </div>
 
@@ -253,7 +260,6 @@
         <div class="backdrop" id="backdrop"></div>
 
         <div class="hero" id="hero" tabindex="-1" role="button" aria-label="Open sleeve">
-            <div class="hero-back"></div>
             <button type="button" class="vinyl hero-vinyl" id="heroVinyl" aria-label="Take disc" tabindex="-1"></button>
             <div class="hero-front" id="heroFront"></div>
         </div>
@@ -262,7 +268,6 @@
             <p class="hero-eyebrow" id="heroEyebrow"></p>
             <h2 class="hero-title" id="heroTitle"></h2>
             <p class="hero-hint" id="heroHint" aria-live="polite"></p>
-            <button type="button" class="hero-cancel" id="heroCancel">Return to shelf</button>
         </div>
     </div>
 
@@ -274,7 +279,7 @@
         <div class="cozy-hud" id="cozyHud">
             <div class="cozy-hud-top">
                 <button type="button" class="cozy-exit-btn" id="cozyExitBtn" aria-label="Exit Cozy Listening mode">
-                    <span aria-hidden="true">×</span> EXIT COZY MODE
+                    <span aria-hidden="true">×</span> EXIT
                 </button>
             </div>
 

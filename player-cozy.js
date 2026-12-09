@@ -231,17 +231,22 @@ function applyWeather(weather) {
   applyTimeOfDay(currentHour);
 }
 
+const WEATHER_SOUNDS = {
+  rain: 'assets/sounds/ambient/rain.mp3',
+  storm: 'assets/sounds/ambient/rain.mp3',
+  cloudy: 'assets/sounds/ambient/wind.mp3',
+  snow: 'assets/sounds/ambient/snow.mp3'
+};
+
 function syncWeatherAudio() {
-  const asset = isOpen && (currentWeather === 'rain' || currentWeather === 'storm')
-    ? 'assets/sounds/ambient/rain.mp3'
-    : '';
+  const asset = isOpen ? (WEATHER_SOUNDS[currentWeather] || '') : '';
   const source = asset ? new URL(asset, document.baseURI).href : '';
 
   if (!source) {
     if (!weatherAudioSource) return;
     const fadingSource = weatherAudioSource;
     fadeWeatherAudio(0, () => {
-      if (weatherAudioSource !== fadingSource || (isOpen && (currentWeather === 'rain' || currentWeather === 'storm'))) return;
+      if (weatherAudioSource !== fadingSource || (isOpen && WEATHER_SOUNDS[currentWeather])) return;
       weatherAudio.pause();
       weatherAudio.currentTime = 0;
       weatherAudio.removeAttribute('src');
@@ -264,7 +269,7 @@ function syncWeatherAudio() {
     const playRequest = weatherAudio.play();
     if (playRequest && typeof playRequest.catch === 'function') {
       playRequest.catch(error => {
-        if (weatherAudioSource === source && isOpen && (currentWeather === 'rain' || currentWeather === 'storm')) {
+        if (weatherAudioSource === source && isOpen && WEATHER_SOUNDS[currentWeather]) {
           console.warn('Unable to play Cozy weather ambience.', error);
         }
       });
@@ -1433,6 +1438,7 @@ function openCozyMode() {
 function closeCozyMode() {
   if (!isOpen) return;
   isOpen = false;
+  if (window.playFocusSound) window.playFocusSound(0.8);
   syncWeatherAudio();
   stopLightningAudio();
   setSpeedMenuOpen(false);

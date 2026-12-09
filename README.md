@@ -30,11 +30,13 @@ Static portfolio and listening experience for **MNSX**, an experimental electron
 ## Features
 
 - Responsive navigation, page-transition and interface sounds.
-- Player library populated from `assets/discs/list.json`; custom sleeves are generated when artwork is not provided.
+- Player library is organized as albums populated from `assets/discs/list.json`; each album contains one or more tracks, and custom sleeves are generated when artwork is not provided.
 - Import audio (`mp3`, `wav`, `ogg`, `flac`, `m4a`, `aac`, `opus`) and MIDI (`mid`, `midi`) files. Imported tracks are kept in the browser and can be removed from the shelf.
+- Importing multiple audio/MIDI files in one operation creates a single album containing every successfully converted track.
 - MIDI files are rendered to WAV in the browser using `assets/soundfonts/microsoft_gm_4.sf2`.
 - Turntable playback includes hover previews, playback controls, a stereo level meter with pre-/post-effects monitoring, and a modular Web Audio FX rack (EQ, compressor, delay, reverb, vinyl grain and phaser).
-- The built-in DAW includes seven starter templates, stereo track/master metering, and per-track/master effects (compressor with makeup gain, reverb, limiter, stereo imager with width and stereoize controls), plus project saves and WAV export to the record shelf.
+- Type `DISCO` on the player page to toggle a rotating mirrored ball and reflected light; reduced-motion preferences are respected.
+- The built-in DAW includes seven starter templates, random project generation and style-based chord or drum-loop generation in the clip editor, stereo track/master metering, and per-track/master effects (compressor with makeup gain, reverb, delay, distortion, saturation, phaser/flanger, limiter and stereo imager with a live stereo scope), plus project saves and WAV export to the record shelf.
 - Cozy Listening opens a 3D room with adjustable time, time progression, and clear, cloudy, rain, storm and snow weather. Rain ambience fades in/out; storms also play randomized thunder strikes.
 - Optional skeuomorphic styling for the player, plus a persistent high-contrast mode and reduced-motion support.
 - No analytics or advertising trackers.
@@ -51,7 +53,7 @@ privacy.html, legal.html, secret.html
 styles.css
 navbar.js, page-navigation-sound.js, high-contrast.js, cookie-notice.js
 player-config.js, player.js, player-fx.js, player-cozy.js
-player-daw.js, player-daw.css
+player-disco.js, player-daw.js, player-daw.css
 assets/
   discs/       Built-in tracks and list.json
   fonts/       Locally hosted typefaces
@@ -69,6 +71,24 @@ python -m http.server 8000
 ```
 
 Open [http://localhost:8000](http://localhost:8000). You can also use any static HTTP server.
+
+Album manifests use an `albums` array. Artwork and artist metadata can be shared by every track:
+
+```json
+{
+  "albums": [
+    {
+      "id": "album-id",
+      "title": "Album title",
+      "artist": "Artist",
+      "cover": "../img/cover.png",
+      "tracks": [
+        { "id": "track-id", "title": "Track title", "file": "track.mp3" }
+      ]
+    }
+  ]
+}
+```
 
 ## Browser data and deployment
 
