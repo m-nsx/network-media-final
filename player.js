@@ -1808,7 +1808,7 @@ function buildAlbumDiscs(album) {
     paintVinyl(d, track);
     d.tabIndex = -1;
     d.setAttribute('aria-label', `Play ${track.title}`);
-    d.addEventListener('click', e => { e.stopPropagation(); chooseDisc(track, d); });
+    d.addEventListener('click', e => { e.stopPropagation(); hideDiscTip(); chooseDisc(track, d); });
     const label = many ? `${String(i + 1).padStart(2, '0')} · ${track.title}` : track.title;
     const enter = () => { hoveredAlbum = track; playDiscHoverSound(); showDiscTip(d, label); syncPreview(); };
     const leave = () => { if (hoveredAlbum === track) { hoveredAlbum = null; hideDiscTip(); syncPreview(); } };
