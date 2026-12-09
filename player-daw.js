@@ -4,7 +4,7 @@
    - Multi-track Arrangement Timeline + Pattern Clips
    - Piano Roll & 808 Drum Step Sequencer
    - Built-in Web Audio Synthesizers & Drum Machine
-   - Mixer with Per-Track EQ, Pan, VU Meter, Reverb & Delay
+   - Mixer with per-track EQ, pan, insert effects and master FX
    - Project Save / Load (.mnsx-daw.json)
    - Offline WAV Rendering & Direct Export to Record Shelf
    ========================================================= */
@@ -56,6 +56,41 @@
     '#00bbf9', '#4cc9f0', '#9b5de5', '#f15bb5'
   ];
 
+  const EFFECT_DEFINITIONS = {
+    compressor: {
+      label: 'COMPRESSOR',
+      defaults: { threshold: -24, ratio: 4, attack: 0.01, release: 0.18, makeup: 0 },
+      controls: [
+        { key: 'threshold', label: 'THRESH', min: -60, max: 0, step: 1 },
+        { key: 'ratio', label: 'RATIO', min: 1, max: 20, step: 0.5 },
+        { key: 'attack', label: 'ATTACK', min: 0.001, max: 0.1, step: 0.001 },
+        { key: 'release', label: 'RELEASE', min: 0.01, max: 1, step: 0.01 },
+        { key: 'makeup', label: 'MAKEUP', min: 0, max: 24, step: 0.5 },
+      ],
+    },
+    reverb: {
+      label: 'REVERB',
+      defaults: { mix: 0.3, decay: 1.9 },
+      controls: [
+        { key: 'mix', label: 'MIX', min: 0, max: 1, step: 0.02 },
+        { key: 'decay', label: 'DECAY', min: 0.4, max: 4, step: 0.1 },
+      ],
+    },
+    limiter: {
+      label: 'LIMITER',
+      defaults: { threshold: -1, release: 0.05 },
+      controls: [
+        { key: 'threshold', label: 'CEILING', min: -12, max: 0, step: 0.5 },
+        { key: 'release', label: 'RELEASE', min: 0.01, max: 0.25, step: 0.005 },
+      ],
+    },
+  };
+
+  const EFFECT_OPTIONS = Object.entries(EFFECT_DEFINITIONS).map(([value, definition]) => ({
+    value,
+    label: definition.label,
+  }));
+
   const TEMPLATE_OPTIONS = [
     { value: 'synthwave', label: 'Synthwave Night' },
     { value: 'lofi', label: 'Lo-Fi Vinyl' },
@@ -74,9 +109,17 @@
     duplicate: '<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><rect x="5" y="5" width="9" height="9" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M11 5V2H2v9h3" fill="none" stroke="currentColor" stroke-width="1.4"/></svg>',
     clear: '<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M3 3l10 10M13 3 3 13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>',
     trash: '<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M4 7h16M10 11v6m4-6v6M6 7l1 14h10l1-14M9 7V4h6v3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>',
-    importSave: '<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M2 5h4l1.5 1.5H14V14H2z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/><path d="M8 2v7m-2-2 2 2 2-2" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    importSave: '<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M2 9v5h12V9M8 2v8m-3-3 3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>',
     exportSave: '<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M2 9v5h12V9M8 10V2m-3 3 3-3 3 3" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    generate: '<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><rect x="2" y="2" width="12" height="12" rx="2" fill="none" stroke="currentColor" stroke-width="1.4"/><circle cx="5" cy="5" r="1" fill="currentColor"/><circle cx="11" cy="5" r="1" fill="currentColor"/><circle cx="8" cy="8" r="1" fill="currentColor"/><circle cx="5" cy="11" r="1" fill="currentColor"/><circle cx="11" cy="11" r="1" fill="currentColor"/></svg>',
     chevron: '<svg viewBox="0 0 12 12" width="10" height="10" aria-hidden="true"><path d="m2 4 4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  };
+
+  const WAVEFORM_SHAPES = {
+    sine: 'M2 12 C4 12 4 4 8 4 S12 12 14 12',
+    square: 'M2 12 H5 V4 H9 V12 H13 V4 H14',
+    triangle: 'M2 12 L6 4 L10 12 L14 4',
+    sawtooth: 'M2 12 L6 4 L6 12 L10 4 L10 12 L14 4',
   };
 
   const SYNTH_PRESETS = {
@@ -340,9 +383,37 @@
       delaySend: preset.isDrum ? 0.04 : 0.18,
       eqLow: 0,
       eqHigh: 0,
+      fxChain: [],
       synthParams: clone(preset.params),
       clips: []
     }, overrides);
+  }
+
+  function createEffect(type) {
+    if (!Object.prototype.hasOwnProperty.call(EFFECT_DEFINITIONS, type)) return null;
+    const definition = EFFECT_DEFINITIONS[type];
+    if (!definition) return null;
+    return { id: uid('fx'), type, ...definition.defaults };
+  }
+
+  function normalizeEffectChain(chain) {
+    if (!Array.isArray(chain)) return [];
+    const usedIds = new Set();
+    return chain.reduce((normalized, effect) => {
+      if (!effect || !Object.prototype.hasOwnProperty.call(EFFECT_DEFINITIONS, effect.type)) return normalized;
+      const definition = EFFECT_DEFINITIONS[effect.type];
+      let id = String(effect.id || uid('fx'));
+      if (usedIds.has(id)) id = uid('fx');
+      usedIds.add(id);
+      const safeEffect = { id, type: effect.type };
+      definition.controls.forEach(control => {
+        const fallback = definition.defaults[control.key];
+        const value = Number(effect[control.key]);
+        safeEffect[control.key] = clamp(Number.isFinite(value) ? value : fallback, control.min, control.max);
+      });
+      normalized.push(safeEffect);
+      return normalized;
+    }, []);
   }
 
   function makeBeatPattern(type) {
@@ -410,6 +481,7 @@
       delayMix: 0.18,
       delayTime: 0.375,
       delayFeedback: 0.36,
+      masterFxChain: [],
     }, effects, { tracks });
   }
 
@@ -428,6 +500,7 @@
         delayMix: 0.18,
         delayTime: 0.375,
         delayFeedback: 0.36,
+        masterFxChain: [],
         tracks: [
           createTrack('drums_808', '808 DRUMS', '#ff4040', {
             clips: [{ id: uid('clp'), startBar: 0, lengthBars: 1, name: 'Drums 1', notes: [] }]
@@ -470,6 +543,7 @@
         delayMix: 0.22,
         delayTime: 0.357,
         delayFeedback: 0.4,
+        masterFxChain: [],
         tracks: [
           createTrack('drums_808', 'LO-FI DRUMS', '#ff4040', {
             volume: 0.86,
@@ -767,6 +841,120 @@
     };
   }
 
+  function createRandomProject() {
+    const profiles = [
+      { style: 'Lo-Fi', tempo: [78, 92], drums: 'lofi', bass: 'sub_bass', chords: 'fm_epiano', lead: 'pluck_arp', reverb: [0.3, 0.46], delay: [0.16, 0.28] },
+      { style: 'Deep House', tempo: [116, 126], drums: 'house', bass: 'sub_bass', chords: 'fm_epiano', lead: 'pluck_arp', reverb: [0.24, 0.38], delay: [0.16, 0.28] },
+      { style: 'Synthwave', tempo: [100, 120], drums: 'synthwave', bass: 'acid_303', chords: 'warm_pad', lead: 'poly_saw', reverb: [0.2, 0.34], delay: [0.2, 0.34] },
+      { style: 'Trap', tempo: [130, 150], drums: 'trap', bass: 'sub_bass', chords: 'warm_pad', lead: 'pluck_arp', reverb: [0.14, 0.26], delay: [0.16, 0.3] },
+      { style: 'Drum & Bass', tempo: [168, 178], drums: 'dnb', bass: 'sub_bass', chords: 'fm_epiano', lead: 'pluck_arp', reverb: [0.14, 0.26], delay: [0.14, 0.26] },
+      { style: 'Ambient', tempo: [60, 78], drums: null, bass: 'sub_bass', chords: 'warm_pad', lead: 'fm_bell', reverb: [0.52, 0.72], delay: [0.24, 0.4] },
+    ];
+    const pick = items => items[Math.floor(Math.random() * items.length)];
+    const between = (min, max) => min + Math.floor(Math.random() * (max - min + 1));
+    const profile = pick(profiles);
+    const isMinor = Math.random() < 0.5;
+    const scale = isMinor ? [0, 2, 3, 5, 7, 8, 10] : [0, 2, 4, 5, 7, 9, 11];
+    const progressions = isMinor
+      ? [[0, 5, 2, 6], [0, 6, 3, 5], [0, 3, 6, 5]]
+      : [[0, 4, 5, 3], [0, 5, 3, 4], [0, 3, 4, 0]];
+    const progression = pick(progressions);
+    const key = between(0, 11);
+    const noteForDegree = (base, degree) => {
+      const octave = Math.floor(degree / 7);
+      const scaleIndex = ((degree % 7) + 7) % 7;
+      return base + scale[scaleIndex] + octave * 12;
+    };
+    const titleStarts = ['Velvet', 'Neon', 'Midnight', 'Golden', 'Quiet', 'Electric', 'Dreaming', 'Afterglow'];
+    const titleEnds = ['Motion', 'Skies', 'Echoes', 'Drift', 'Signal', 'Tides', 'Bloom', 'Run'];
+    const tracks = [];
+
+    if (profile.drums) {
+      tracks.push(createTrack('drums_808', `${profile.style.toUpperCase()} DRUMS`, TRACK_COLORS[0], {
+        volume: 0.78,
+        clips: repeatPatternClips('Generated Groove', makeBeatPattern(profile.drums), 1),
+      }));
+    }
+
+    const bassNotes = [];
+    const chordNotes = [];
+    const leadNotes = [];
+    const melodySteps = [0, 4, 8, 12];
+    progression.forEach((rootDegree, bar) => {
+      const barStep = bar * STEPS_PER_BAR;
+      const chordDegrees = [rootDegree, rootDegree + 2, rootDegree + 4];
+      chordDegrees.forEach((degree, index) => {
+        chordNotes.push({
+          pitch: noteForDegree(48 + key, degree),
+          step: barStep,
+          length: 14,
+          vel: [0.58, 0.48, 0.52][index],
+        });
+      });
+      bassNotes.push({
+        pitch: noteForDegree(36 + key, rootDegree),
+        step: barStep,
+        length: 6,
+        vel: 0.88,
+      });
+      bassNotes.push({
+        pitch: noteForDegree(36 + key, rootDegree + 4),
+        step: barStep + 8,
+        length: 4,
+        vel: 0.68,
+      });
+
+      const motif = [2, 1, 0, 1];
+      melodySteps.forEach((step, index) => {
+        const degree = chordDegrees[(motif[index] + (bar % 2)) % chordDegrees.length];
+        leadNotes.push({
+          pitch: noteForDegree(60 + key, degree % 7),
+          step: barStep + step,
+          length: step === 12 ? 3 : 2,
+          vel: index === 0 ? 0.72 : 0.58,
+        });
+      });
+    });
+
+    tracks.push(
+      createTrack(profile.bass, 'ROOT BASS', TRACK_COLORS[3], {
+        volume: profile.bass === 'sub_bass' ? 0.78 : 0.68,
+        reverbSend: 0.06,
+        delaySend: 0.08,
+        clips: repeatPatternClips('Root Movement', bassNotes, 4),
+      }),
+      createTrack(profile.chords, 'CHORD BED', TRACK_COLORS[6], {
+        volume: profile.chords === 'warm_pad' ? 0.5 : 0.66,
+        reverbSend: profile.style === 'Ambient' ? 0.68 : 0.32,
+        delaySend: 0.18,
+        clips: repeatPatternClips('Four-Bar Harmony', chordNotes, 4),
+      }),
+      createTrack(profile.lead, 'TOPLINE', TRACK_COLORS[4], {
+        volume: profile.lead === 'fm_bell' ? 0.42 : 0.56,
+        reverbSend: profile.style === 'Ambient' ? 0.72 : 0.24,
+        delaySend: 0.2,
+        clips: repeatPatternClips('Chord-Tone Motif', leadNotes, 4),
+      })
+    );
+
+    return {
+      version: 1,
+      title: `${pick(titleStarts)} ${pick(titleEnds)}`,
+      artist: '',
+      bpm: between(profile.tempo[0], profile.tempo[1]),
+      bars: 8,
+      metronome: false,
+      loop: true,
+      masterVolume: 0.85,
+      reverbMix: between(Math.round(profile.reverb[0] * 100), Math.round(profile.reverb[1] * 100)) / 100,
+      delayMix: between(Math.round(profile.delay[0] * 100), Math.round(profile.delay[1] * 100)) / 100,
+      delayTime: 0.2 + Math.random() * 0.35,
+      delayFeedback: 0.2 + Math.random() * 0.2,
+      masterFxChain: [],
+      tracks,
+    };
+  }
+
   /* ---------------------------------------------------------
      State (Default to Empty Project if no autosave)
      --------------------------------------------------------- */
@@ -817,9 +1005,19 @@
   }
 
   function getReverbBuffer(ctx) {
-    if (reverbBufferCache.has(ctx)) return reverbBufferCache.get(ctx);
-    const duration = 1.9;
-    const len = Math.floor(ctx.sampleRate * duration);
+    return getReverbBufferForDuration(ctx, 1.9);
+  }
+
+  function getReverbBufferForDuration(ctx, duration) {
+    const safeDuration = clamp(Math.round((Number(duration) || 1.9) * 10) / 10, 0.4, 4);
+    let cache = reverbBufferCache.get(ctx);
+    if (!cache) {
+      cache = new Map();
+      reverbBufferCache.set(ctx, cache);
+    }
+    const key = safeDuration.toFixed(1);
+    if (cache.has(key)) return cache.get(key);
+    const len = Math.floor(ctx.sampleRate * safeDuration);
     const buf = ctx.createBuffer(2, len, ctx.sampleRate);
     for (let ch = 0; ch < 2; ch++) {
       const data = buf.getChannelData(ch);
@@ -829,8 +1027,85 @@
         data[i] = (Math.random() * 2 - 1) * env;
       }
     }
-    reverbBufferCache.set(ctx, buf);
+    cache.set(key, buf);
     return buf;
+  }
+
+  function createEffectProcessor(ctx, effect) {
+    if (effect.type === 'reverb') {
+      const input = ctx.createGain();
+      const dry = ctx.createGain();
+      const convolver = ctx.createConvolver();
+      const wet = ctx.createGain();
+      const output = ctx.createGain();
+      const mix = clamp(effect.mix ?? 0.3, 0, 1);
+      convolver.buffer = getReverbBufferForDuration(ctx, effect.decay);
+      dry.gain.value = 1 - mix;
+      wet.gain.value = mix;
+      input.connect(dry);
+      dry.connect(output);
+      input.connect(convolver);
+      convolver.connect(wet);
+      wet.connect(output);
+      return { id: effect.id, type: effect.type, input, output, dry, wet };
+    }
+
+    const compressor = ctx.createDynamicsCompressor();
+    if (effect.type === 'limiter') {
+      compressor.threshold.value = clamp(effect.threshold ?? -1, -12, 0);
+      compressor.knee.value = 0;
+      compressor.ratio.value = 20;
+      compressor.attack.value = 0.001;
+      compressor.release.value = clamp(effect.release ?? 0.05, 0.01, 0.25);
+    } else {
+      compressor.threshold.value = clamp(effect.threshold ?? -24, -60, 0);
+      compressor.knee.value = 12;
+      compressor.ratio.value = clamp(effect.ratio ?? 4, 1, 20);
+      compressor.attack.value = clamp(effect.attack ?? 0.01, 0.001, 0.1);
+      compressor.release.value = clamp(effect.release ?? 0.18, 0.01, 1);
+    }
+    if (effect.type === 'compressor') {
+      const makeupGain = ctx.createGain();
+      makeupGain.gain.value = Math.pow(10, clamp(effect.makeup ?? 0, 0, 24) / 20);
+      compressor.connect(makeupGain);
+      return { id: effect.id, type: effect.type, input: compressor, output: makeupGain, compressor, makeupGain };
+    }
+    return { id: effect.id, type: effect.type, input: compressor, output: compressor, compressor };
+  }
+
+  function connectEffectChain(ctx, source, effects) {
+    let output = source;
+    const processors = [];
+    (Array.isArray(effects) ? effects : []).forEach(effect => {
+      if (!effect || !Object.prototype.hasOwnProperty.call(EFFECT_DEFINITIONS, effect.type)) return;
+      const processor = createEffectProcessor(ctx, effect);
+      output.connect(processor.input);
+      output = processor.output;
+      processors.push(processor);
+    });
+    return { output, processors };
+  }
+
+  function syncEffectChain(processors, effects, time) {
+    processors.forEach(processor => {
+      const effect = effects.find(item => item.id === processor.id && item.type === processor.type);
+      if (!effect) return;
+      const setParam = (param, value) => param.setTargetAtTime(value, time, 0.02);
+      if (processor.type === 'reverb') {
+        const mix = clamp(effect.mix ?? 0.3, 0, 1);
+        setParam(processor.dry.gain, 1 - mix);
+        setParam(processor.wet.gain, mix);
+      } else if (processor.type === 'limiter') {
+        setParam(processor.compressor.threshold, clamp(effect.threshold ?? -1, -12, 0));
+        setParam(processor.compressor.release, clamp(effect.release ?? 0.05, 0.01, 0.25));
+      } else {
+        setParam(processor.compressor.threshold, clamp(effect.threshold ?? -24, -60, 0));
+        setParam(processor.compressor.ratio, clamp(effect.ratio ?? 4, 1, 20));
+        setParam(processor.compressor.attack, clamp(effect.attack ?? 0.01, 0.001, 0.1));
+        setParam(processor.compressor.release, clamp(effect.release ?? 0.18, 0.01, 1));
+        setParam(processor.makeupGain.gain, Math.pow(10, clamp(effect.makeup ?? 0, 0, 24) / 20));
+      }
+    });
   }
 
   function makeDriveCurve(amount) {
@@ -848,12 +1123,15 @@
     const masterGain = ctx.createGain();
     masterGain.gain.value = clamp(proj.masterVolume ?? 0.85, 0, 1.2);
 
+    const masterInput = ctx.createGain();
     const limiter = ctx.createDynamicsCompressor();
     limiter.threshold.value = -2.5;
     limiter.knee.value = 6;
     limiter.ratio.value = 12;
     limiter.attack.value = 0.002;
     limiter.release.value = 0.12;
+    const masterFx = connectEffectChain(ctx, masterInput, proj.masterFxChain || []);
+    masterFx.output.connect(limiter);
 
     const reverbIn = ctx.createGain();
     const convolver = ctx.createConvolver();
@@ -862,7 +1140,7 @@
     reverbWet.gain.value = clamp(proj.reverbMix ?? 0.25, 0, 1);
     reverbIn.connect(convolver);
     convolver.connect(reverbWet);
-    reverbWet.connect(limiter);
+    reverbWet.connect(masterInput);
 
     const delayIn = ctx.createGain();
     const delayNode = ctx.createDelay(2.0);
@@ -880,7 +1158,7 @@
     delayFilter.connect(delayFb);
     delayFb.connect(delayNode);
     delayFilter.connect(delayWet);
-    delayWet.connect(limiter);
+    delayWet.connect(masterInput);
 
     limiter.connect(masterGain);
     masterGain.connect(ctx.destination);
@@ -910,6 +1188,7 @@
 
       const fader = ctx.createGain();
       fader.gain.value = isTrackAudible(trk) ? clamp(trk.volume ?? 0.8, 0, 1.2) : 0;
+      const trackFx = connectEffectChain(ctx, panner, trk.fxChain || []);
 
       const revSend = ctx.createGain();
       revSend.gain.value = clamp(trk.reverbSend ?? 0.2, 0, 1);
@@ -927,17 +1206,17 @@
       input.connect(eqLow);
       eqLow.connect(eqHigh);
       eqHigh.connect(panner);
-      panner.connect(fader);
-      fader.connect(limiter);
+      trackFx.output.connect(fader);
+      fader.connect(masterInput);
       fader.connect(revSend);
       fader.connect(delSend);
       revSend.connect(reverbIn);
       delSend.connect(delayIn);
 
-      trackBuses.set(trk.id, { input, eqLow, eqHigh, panner, fader, revSend, delSend, analyser: trkAnalyser });
+      trackBuses.set(trk.id, { input, eqLow, eqHigh, panner, fader, revSend, delSend, fxProcessors: trackFx.processors, analyser: trkAnalyser });
     }
 
-    return { masterGain, limiter, reverbWet, delayNode, delayFb, delayWet, analyser, trackBuses };
+    return { masterGain, masterInput, limiter, masterFxProcessors: masterFx.processors, reverbWet, delayNode, delayFb, delayWet, analyser, trackBuses };
   }
 
   function ensureLiveAudio() {
@@ -974,6 +1253,7 @@
     liveBus.delayWet.gain.setTargetAtTime(clamp(project.delayMix ?? 0.18, 0, 1), t, 0.02);
     liveBus.delayNode.delayTime.setTargetAtTime(clamp(project.delayTime ?? 0.375, 0.02, 1.5), t, 0.02);
     liveBus.delayFb.gain.setTargetAtTime(clamp(project.delayFeedback ?? 0.38, 0, 0.85), t, 0.02);
+    syncEffectChain(liveBus.masterFxProcessors, project.masterFxChain || [], t);
 
     for (const trk of project.tracks) {
       const tb = liveBus.trackBuses.get(trk.id);
@@ -985,6 +1265,7 @@
       tb.eqHigh.gain.setTargetAtTime(clamp(trk.eqHigh ?? 0, -12, 12), t, 0.02);
       tb.revSend.gain.setTargetAtTime(clamp(trk.reverbSend ?? 0.2, 0, 1), t, 0.02);
       tb.delSend.gain.setTargetAtTime(clamp(trk.delaySend ?? 0.15, 0, 1), t, 0.02);
+      syncEffectChain(tb.fxProcessors, trk.fxChain || [], t);
     }
   }
 
@@ -1230,7 +1511,7 @@
 
     const intStep = Math.floor(startStep);
     if (project.metronome && intStep >= startStep && intStep < endStep && intStep % 4 === 0) {
-      triggerMetronome(liveCtx, liveBus.limiter, intStep % 16 === 0, whenBase + (intStep - startStep) * stepDur);
+      triggerMetronome(liveCtx, liveBus.masterInput, intStep % 16 === 0, whenBase + (intStep - startStep) * stepDur);
     }
 
     for (const trk of activeTracks) {
@@ -1352,7 +1633,11 @@
     const stepDur = stepDurationSeconds();
     const totalSteps = project.bars * STEPS_PER_BAR;
     const musicDuration = totalSteps * stepDur;
-    const tailSeconds = 1.8;
+    const maxInsertedReverb = [project.masterFxChain, ...project.tracks.map(trk => trk.fxChain || [])]
+      .reduce((maxTail, chain) => chain.reduce((tail, effect) => (
+        effect.type === 'reverb' ? Math.max(tail, clamp(effect.decay ?? 1.9, 0.4, 4)) : tail
+      ), maxTail), 0);
+    const tailSeconds = Math.max(1.8, maxInsertedReverb + 0.2);
     const totalFrames = Math.ceil((musicDuration + tailSeconds) * sampleRate);
 
     const OAC = window.OfflineAudioContext || window.webkitOfflineAudioContext;
@@ -1415,6 +1700,7 @@
       delayMix: clamp(Number(data.delayMix ?? 0.18), 0, 1),
       delayTime: clamp(Number(data.delayTime ?? 0.375), 0.02, 1.5),
       delayFeedback: clamp(Number(data.delayFeedback ?? 0.38), 0, 0.85),
+      masterFxChain: normalizeEffectChain(data.masterFxChain),
       tracks: data.tracks.map((t, idx) => {
         const preset = SYNTH_PRESETS[t.presetId] || SYNTH_PRESETS.poly_saw;
         return {
@@ -1431,6 +1717,7 @@
           delaySend: clamp(Number(t.delaySend ?? 0.15), 0, 1),
           eqLow: clamp(Number(t.eqLow ?? 0), -12, 12),
           eqHigh: clamp(Number(t.eqHigh ?? 0), -12, 12),
+          fxChain: normalizeEffectChain(t.fxChain),
           synthParams: Object.assign(clone(preset.params), t.synthParams || {}),
           clips: Array.isArray(t.clips) ? t.clips.map(c => ({
             id: String(c.id || uid('clp')),
@@ -1547,6 +1834,10 @@
   function replaceProject(nextProject, successMessage) {
     stopPlayback();
     project = nextProject;
+    project.masterFxChain = normalizeEffectChain(project.masterFxChain);
+    project.tracks.forEach(trk => {
+      trk.fxChain = normalizeEffectChain(trk.fxChain);
+    });
     selectedTrackId = project.tracks[0]?.id || null;
     selectedClipId = project.tracks[0]?.clips[0]?.id || null;
     saveAutosave();
@@ -1594,6 +1885,7 @@
 
           <div class="daw-actions-group" id="dawActionsGroup">
             <button type="button" class="daw-btn" id="dawNewProjectBtn" title="Create a new empty project">NEW PROJECT</button>
+            <button type="button" class="daw-btn daw-btn-generate" id="dawGenerateBtn" title="Generate a random, harmonically coherent project">${ICONS.generate}<span>GENERATE</span></button>
             <div id="dawTemplateWrap"></div>
             <button type="button" class="daw-btn daw-btn-icon" id="dawImportSaveBtn" aria-label="Import DAW save" title="Import .mnsx-daw.json save file">${ICONS.importSave}</button>
             <input type="file" id="dawImportFileInput" accept=".json,.mnsx-daw.json,application/json" hidden>
@@ -1667,6 +1959,7 @@
       meterL: $('#dawMeterL'),
       meterR: $('#dawMeterR'),
       newProjectBtn: $('#dawNewProjectBtn'),
+      generateBtn: $('#dawGenerateBtn'),
       templateWrap: $('#dawTemplateWrap'),
       importSaveBtn: $('#dawImportSaveBtn'),
       importFileInput: $('#dawImportFileInput'),
@@ -1714,7 +2007,7 @@
         const label = TEMPLATE_OPTIONS.find(template => template.value === val).label;
         showProjectReplacementConfirmation(
           'LOAD TEMPLATE ?',
-          `Load the "${label}" template? Any unsaved changes to the current project will be lost.`,
+          `Load the "${label}" template ? Any unsaved changes to the current project will be lost.`,
           'LOAD TEMPLATE',
           () => replaceProject(createTemplate(val), `Loaded "${label}" template.`)
         );
@@ -1800,9 +2093,17 @@
     els.newProjectBtn.addEventListener('click', () => {
       showProjectReplacementConfirmation(
         'NEW PROJECT ?',
-        'Create a new empty project? Any unsaved changes to the current project will be lost.',
+        'Create a new empty project ? Any unsaved changes to the current project will be lost.',
         'NEW PROJECT',
         () => replaceProject(createTemplate('empty'), 'Created new empty project.')
+      );
+    });
+    els.generateBtn.addEventListener('click', () => {
+      showProjectReplacementConfirmation(
+        'GENERATE PROJECT ?',
+        'Generate a new project ? Any unsaved changes to the current project will be lost.',
+        'GENERATE',
+        () => replaceProject(createRandomProject(), 'Generated a new random project.')
       );
     });
     els.confirmCancel.addEventListener('click', closeProjectReplacementConfirmation);
@@ -2595,6 +2896,147 @@
   /* ---------------------------------------------------------
      Synth Rack
      --------------------------------------------------------- */
+  function rotaryInputMarkup(min, max, step, value, dataAttribute, dataKey, ariaLabel) {
+    return `<span class="daw-knob-wrap">
+      <input type="range" class="daw-rotary" min="${min}" max="${max}" step="${step}" value="${value}" ${dataAttribute}="${dataKey}" aria-label="${ariaLabel}">
+      <span class="daw-knob-face" aria-hidden="true"></span>
+    </span>`;
+  }
+
+  function updateRotaryKnob(input) {
+    const min = Number(input.min);
+    const max = Number(input.max);
+    const value = Number(input.value);
+    const ratio = max > min ? clamp((value - min) / (max - min), 0, 1) : 0;
+    const knob = input.closest('.daw-knob-wrap');
+    if (!knob) return;
+    knob.style.setProperty('--knob-progress', `${ratio * 270}deg`);
+    knob.style.setProperty('--knob-angle', `${-135 + ratio * 270}deg`);
+  }
+
+  function initializeRotaryKnobs(container) {
+    container.querySelectorAll('input.daw-rotary').forEach(input => {
+      const knob = input.closest('.daw-knob-wrap');
+      if (!knob) return;
+      updateRotaryKnob(input);
+      input.addEventListener('input', () => updateRotaryKnob(input));
+      let dragStartY = 0;
+      let dragStartValue = 0;
+      knob.addEventListener('pointerdown', event => {
+        if (event.button !== 0) return;
+        event.preventDefault();
+        knob.setPointerCapture(event.pointerId);
+        dragStartY = event.clientY;
+        dragStartValue = Number(input.value);
+      });
+      knob.addEventListener('pointermove', event => {
+        if (!knob.hasPointerCapture(event.pointerId)) return;
+        const min = Number(input.min);
+        const max = Number(input.max);
+        const step = Number(input.step) || 1;
+        const rawValue = clamp(dragStartValue + ((dragStartY - event.clientY) / 120) * (max - min), min, max);
+        const decimals = (input.step.split('.')[1] || '').length;
+        const snappedValue = clamp(min + Math.round((rawValue - min) / step) * step, min, max);
+        input.value = snappedValue.toFixed(decimals);
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+      const clearDrag = event => {
+        if (knob.hasPointerCapture(event.pointerId)) knob.releasePointerCapture(event.pointerId);
+        updateRotaryKnob(input);
+      };
+      knob.addEventListener('pointerup', clearDrag);
+      knob.addEventListener('pointercancel', clearDrag);
+    });
+  }
+
+  function formatEffectValue(key, value) {
+    if (key === 'makeup') return `${Number(value).toFixed(1)} dB`;
+    if (key === 'threshold') return `${Number(value).toFixed(1)} dB`;
+    if (key === 'ratio') return `${Number(value).toFixed(1)}:1`;
+    if (key === 'mix') return `${Math.round(Number(value) * 100)}%`;
+    return `${Number(value).toFixed(2)}s`;
+  }
+
+  function renderEffectRack(container, chain, target, onRefresh) {
+    if (!container) return;
+    const title = target === 'master' ? 'MASTER EFFECTS' : 'TRACK EFFECTS';
+    const targetLabel = target === 'master' ? 'master' : 'track';
+    container.innerHTML = `
+      <div class="daw-fx-rack-head">
+        <span>${title}</span>
+        <span class="daw-fx-add-mount"></span>
+      </div>
+      <div class="daw-fx-list"></div>
+    `;
+
+    const addMount = container.querySelector('.daw-fx-add-mount');
+    addMount.appendChild(createCustomSelect({
+      options: EFFECT_OPTIONS,
+      value: '',
+      placeholder: '+ ADD EFFECT',
+      ariaLabel: `Add ${targetLabel} effect`,
+      compact: true,
+      onChange: type => {
+        const effect = createEffect(type);
+        if (!effect) return;
+        chain.push(effect);
+        saveAutosave();
+        rebuildLiveBus();
+        onRefresh();
+      }
+    }));
+
+    const list = container.querySelector('.daw-fx-list');
+    chain.forEach(effect => {
+      const definition = EFFECT_DEFINITIONS[effect.type];
+      if (!definition) return;
+      const card = document.createElement('section');
+      card.className = 'daw-fx-unit';
+      card.innerHTML = `
+        <div class="daw-fx-unit-head">
+          <strong>${definition.label}</strong>
+          <button type="button" class="daw-fx-remove" aria-label="Remove ${definition.label}" title="Remove effect">${ICONS.trash}</button>
+        </div>
+        <div class="daw-fx-controls">
+          ${definition.controls.map(control => `
+            <label class="daw-ctrl daw-knob-ctrl daw-fx-ctrl" data-fx-id="${escapeHtml(effect.id)}" data-fx-param="${control.key}">
+              <span>${control.label}<em data-fx-value>${formatEffectValue(control.key, effect[control.key])}</em></span>
+              ${rotaryInputMarkup(control.min, control.max, control.step, effect[control.key], 'data-fx-control', control.key, `${definition.label} ${control.label}`)}
+            </label>
+          `).join('')}
+        </div>
+      `;
+      card.querySelector('.daw-fx-remove').addEventListener('click', () => {
+        const index = chain.findIndex(item => item.id === effect.id);
+        if (index < 0) return;
+        chain.splice(index, 1);
+        saveAutosave();
+        rebuildLiveBus();
+        onRefresh();
+      });
+      card.querySelectorAll('.daw-fx-ctrl').forEach(control => {
+        const input = control.querySelector('.daw-rotary');
+        input.addEventListener('input', () => {
+          const currentEffect = chain.find(item => item.id === control.dataset.fxId);
+          if (!currentEffect) return;
+          const key = control.dataset.fxParam;
+          const value = Number(input.value);
+          currentEffect[key] = value;
+          control.querySelector('[data-fx-value]').textContent = formatEffectValue(key, value);
+          if (key === 'decay') rebuildLiveBus();
+          else syncLiveBusParams();
+          saveAutosave();
+        });
+      });
+      list.appendChild(card);
+    });
+
+    if (!chain.length) {
+      list.innerHTML = '<span class="daw-fx-empty">No effects inserted.</span>';
+    }
+    initializeRotaryKnobs(container);
+  }
+
   function renderSynthRack() {
     els.detailBody.innerHTML = '';
     const trk = getSelectedTrack();
@@ -2621,46 +3063,46 @@
         <div class="daw-synth-grid">
           <div class="daw-synth-card">
             <div class="daw-card-title">OSCILLATOR & FM</div>
-            <div class="daw-ctrl"><span>Waveform</span>
+            <div class="daw-ctrl daw-waveform-control"><span>Waveform</span>
               <span id="dawWaveSelectMount"></span>
             </div>
-            <label class="daw-ctrl"><span>Detune <em data-val="detune">${p.detune} ct</em></span>
-              <input type="range" min="0" max="45" step="1" value="${p.detune}" data-param="detune">
+            <label class="daw-ctrl daw-knob-ctrl"><span>Detune <em data-val="detune">${p.detune} ct</em></span>
+              ${rotaryInputMarkup(0, 45, 1, p.detune, 'data-param', 'detune', 'Detune')}
             </label>
-            <label class="daw-ctrl"><span>FM Amount <em data-val="fmAmount">${p.fmAmount}</em></span>
-              <input type="range" min="0" max="500" step="5" value="${p.fmAmount}" data-param="fmAmount">
+            <label class="daw-ctrl daw-knob-ctrl"><span>FM Amount <em data-val="fmAmount">${p.fmAmount}</em></span>
+              ${rotaryInputMarkup(0, 500, 5, p.fmAmount, 'data-param', 'fmAmount', 'FM Amount')}
             </label>
-            <label class="daw-ctrl"><span>FM Ratio <em data-val="fmRatio">${p.fmRatio}</em></span>
-              <input type="range" min="0.5" max="8" step="0.5" value="${p.fmRatio}" data-param="fmRatio">
+            <label class="daw-ctrl daw-knob-ctrl"><span>FM Ratio <em data-val="fmRatio">${p.fmRatio}</em></span>
+              ${rotaryInputMarkup(0.5, 8, 0.5, p.fmRatio, 'data-param', 'fmRatio', 'FM Ratio')}
             </label>
           </div>
 
           <div class="daw-synth-card">
             <div class="daw-card-title">FILTER & DRIVE</div>
-            <label class="daw-ctrl"><span>Cutoff <em data-val="cutoff">${p.cutoff} Hz</em></span>
-              <input type="range" min="120" max="12000" step="20" value="${p.cutoff}" data-param="cutoff">
+            <label class="daw-ctrl daw-knob-ctrl"><span>Cutoff <em data-val="cutoff">${p.cutoff} Hz</em></span>
+              ${rotaryInputMarkup(120, 12000, 20, p.cutoff, 'data-param', 'cutoff', 'Cutoff')}
             </label>
-            <label class="daw-ctrl"><span>Resonance <em data-val="resonance">${p.resonance}</em></span>
-              <input type="range" min="0.5" max="18" step="0.2" value="${p.resonance}" data-param="resonance">
+            <label class="daw-ctrl daw-knob-ctrl"><span>Resonance <em data-val="resonance">${p.resonance}</em></span>
+              ${rotaryInputMarkup(0.5, 18, 0.2, p.resonance, 'data-param', 'resonance', 'Resonance')}
             </label>
-            <label class="daw-ctrl"><span>Drive <em data-val="drive">${Math.round(p.drive * 100)}%</em></span>
-              <input type="range" min="0" max="1" step="0.02" value="${p.drive}" data-param="drive">
+            <label class="daw-ctrl daw-knob-ctrl"><span>Drive <em data-val="drive">${Math.round(p.drive * 100)}%</em></span>
+              ${rotaryInputMarkup(0, 1, 0.02, p.drive, 'data-param', 'drive', 'Drive')}
             </label>
           </div>
 
           <div class="daw-synth-card">
             <div class="daw-card-title">ADSR ENVELOPE</div>
-            <label class="daw-ctrl"><span>Attack <em data-val="attack">${p.attack}s</em></span>
-              <input type="range" min="0.002" max="1.2" step="0.005" value="${p.attack}" data-param="attack">
+            <label class="daw-ctrl daw-knob-ctrl"><span>Attack <em data-val="attack">${p.attack}s</em></span>
+              ${rotaryInputMarkup(0.002, 1.2, 0.005, p.attack, 'data-param', 'attack', 'Attack')}
             </label>
-            <label class="daw-ctrl"><span>Decay <em data-val="decay">${p.decay}s</em></span>
-              <input type="range" min="0.02" max="2.0" step="0.02" value="${p.decay}" data-param="decay">
+            <label class="daw-ctrl daw-knob-ctrl"><span>Decay <em data-val="decay">${p.decay}s</em></span>
+              ${rotaryInputMarkup(0.02, 2, 0.02, p.decay, 'data-param', 'decay', 'Decay')}
             </label>
-            <label class="daw-ctrl"><span>Sustain <em data-val="sustain">${Math.round(p.sustain * 100)}%</em></span>
-              <input type="range" min="0" max="1" step="0.02" value="${p.sustain}" data-param="sustain">
+            <label class="daw-ctrl daw-knob-ctrl"><span>Sustain <em data-val="sustain">${Math.round(p.sustain * 100)}%</em></span>
+              ${rotaryInputMarkup(0, 1, 0.02, p.sustain, 'data-param', 'sustain', 'Sustain')}
             </label>
-            <label class="daw-ctrl"><span>Release <em data-val="release">${p.release}s</em></span>
-              <input type="range" min="0.02" max="2.5" step="0.02" value="${p.release}" data-param="release">
+            <label class="daw-ctrl daw-knob-ctrl"><span>Release <em data-val="release">${p.release}s</em></span>
+              ${rotaryInputMarkup(0.02, 2.5, 0.02, p.release, 'data-param', 'release', 'Release')}
             </label>
           </div>
         </div>
@@ -2670,6 +3112,7 @@
         </div>
       `}
 
+      <div class="daw-effect-rack" id="dawTrackFxRack"></div>
       <div class="daw-audition-keys" id="dawAuditionKeys"></div>
     `;
 
@@ -2694,18 +3137,28 @@
 
     const waveMount = $('#dawWaveSelectMount');
     if (waveMount) {
-      waveMount.appendChild(createCustomSelect({
-        options: ['sawtooth', 'square', 'triangle', 'sine'].map(w => ({ value: w, label: w.toUpperCase() })),
-        value: p.waveform,
-        ariaLabel: 'Oscillator Waveform',
-        compact: true,
-        onChange: (w) => {
-          p.waveform = w;
+      waveMount.innerHTML = `<div class="daw-waveform-options" role="group" aria-label="Oscillator Waveform">
+        ${Object.entries(WAVEFORM_SHAPES).map(([waveform, path]) => `
+          <button type="button" class="daw-waveform-btn" data-waveform="${waveform}" aria-label="${waveform} wave" title="${waveform} wave">
+            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="${path}"/></svg>
+          </button>
+        `).join('')}
+      </div>`;
+      waveMount.querySelectorAll('.daw-waveform-btn').forEach(button => {
+        const waveform = button.dataset.waveform;
+        button.setAttribute('aria-pressed', String(p.waveform === waveform));
+        button.addEventListener('click', () => {
+          p.waveform = waveform;
+          waveMount.querySelectorAll('.daw-waveform-btn').forEach(waveButton => {
+            waveButton.setAttribute('aria-pressed', String(waveButton === button));
+          });
           saveAutosave();
-        }
-      }));
+        });
+      });
     }
 
+    initializeRotaryKnobs(wrap);
+    renderEffectRack($('#dawTrackFxRack'), trk.fxChain, 'track', renderSynthRack);
     wrap.querySelectorAll('[data-param]').forEach(input => {
       const key = input.dataset.param;
       input.addEventListener('input', () => {
@@ -2746,6 +3199,8 @@
      --------------------------------------------------------- */
   function renderMixer() {
     els.detailBody.innerHTML = '';
+    const workspace = document.createElement('div');
+    workspace.className = 'daw-mixer-workspace';
     const wrap = document.createElement('div');
     wrap.className = 'daw-mixer';
 
@@ -2759,23 +3214,24 @@
             <div class="daw-strip-head">${escapeHtml(trk.name)}</div>
             <div class="daw-strip-knobs">
               <label class="daw-strip-ctl"><span>PAN</span>
-                <input type="range" min="-1" max="1" step="0.05" value="${trk.pan}" data-m="pan">
+                ${rotaryInputMarkup(-1, 1, 0.05, trk.pan, 'data-m', 'pan', 'Pan')}
               </label>
               <label class="daw-strip-ctl"><span>LOW</span>
-                <input type="range" min="-12" max="12" step="0.5" value="${trk.eqLow}" data-m="eqLow">
+                ${rotaryInputMarkup(-12, 12, 0.5, trk.eqLow, 'data-m', 'eqLow', 'Low EQ')}
               </label>
               <label class="daw-strip-ctl"><span>HIGH</span>
-                <input type="range" min="-12" max="12" step="0.5" value="${trk.eqHigh}" data-m="eqHigh">
+                ${rotaryInputMarkup(-12, 12, 0.5, trk.eqHigh, 'data-m', 'eqHigh', 'High EQ')}
               </label>
               <label class="daw-strip-ctl"><span>REV</span>
-                <input type="range" min="0" max="1" step="0.02" value="${trk.reverbSend}" data-m="reverbSend">
+                ${rotaryInputMarkup(0, 1, 0.02, trk.reverbSend, 'data-m', 'reverbSend', 'Reverb Send')}
               </label>
               <label class="daw-strip-ctl"><span>DLY</span>
-                <input type="range" min="0" max="1" step="0.02" value="${trk.delaySend}" data-m="delaySend">
+                ${rotaryInputMarkup(0, 1, 0.02, trk.delaySend, 'data-m', 'delaySend', 'Delay Send')}
               </label>
             </div>
             <div class="daw-strip-fader-wrap">
-              <input type="range" class="daw-fader" min="0" max="1.2" step="0.01" value="${trk.volume}" data-m="volume">
+              <span class="daw-strip-volume-label">VOL</span>
+              ${rotaryInputMarkup(0, 1.2, 0.01, trk.volume, 'data-m', 'volume', 'Track Volume')}
               <span class="daw-fader-val">${Math.round(trk.volume * 100)}%</span>
             </div>
             <div class="daw-strip-ms">
@@ -2789,6 +3245,7 @@
         </div>
       `;
 
+      initializeRotaryKnobs(strip);
       strip.querySelectorAll('[data-m]').forEach(inp => {
         inp.addEventListener('input', () => {
           const prop = inp.dataset.m;
@@ -2826,21 +3283,22 @@
         <div class="daw-strip-main">
           <div class="daw-strip-head">MASTER FX</div>
           <div class="daw-strip-knobs">
-            <label class="daw-strip-ctl"><span>REV MIX</span>
-              <input type="range" min="0" max="1" step="0.02" value="${project.reverbMix}" data-fx="reverbMix">
+            <label class="daw-strip-ctl"><span>REV</span>
+              ${rotaryInputMarkup(0, 1, 0.02, project.reverbMix, 'data-fx', 'reverbMix', 'Reverb Mix')}
             </label>
-            <label class="daw-strip-ctl"><span>DLY MIX</span>
-              <input type="range" min="0" max="1" step="0.02" value="${project.delayMix}" data-fx="delayMix">
+            <label class="daw-strip-ctl"><span>DLY</span>
+              ${rotaryInputMarkup(0, 1, 0.02, project.delayMix, 'data-fx', 'delayMix', 'Delay Mix')}
             </label>
-            <label class="daw-strip-ctl"><span>DLY TIME</span>
-              <input type="range" min="0.05" max="1.0" step="0.01" value="${project.delayTime}" data-fx="delayTime">
+            <label class="daw-strip-ctl"><span>TIME</span>
+              ${rotaryInputMarkup(0.05, 1, 0.01, project.delayTime, 'data-fx', 'delayTime', 'Delay Time')}
             </label>
-            <label class="daw-strip-ctl"><span>DLY FB</span>
-              <input type="range" min="0" max="0.82" step="0.02" value="${project.delayFeedback}" data-fx="delayFeedback">
+            <label class="daw-strip-ctl"><span>FB</span>
+              ${rotaryInputMarkup(0, 0.82, 0.02, project.delayFeedback, 'data-fx', 'delayFeedback', 'Delay Feedback')}
             </label>
           </div>
           <div class="daw-strip-fader-wrap">
-            <input type="range" class="daw-fader" min="0" max="1.2" step="0.01" value="${project.masterVolume}" data-fx="masterVolume">
+            <span class="daw-strip-volume-label">VOL</span>
+            ${rotaryInputMarkup(0, 1.2, 0.01, project.masterVolume, 'data-fx', 'masterVolume', 'Master Volume')}
             <span class="daw-fader-val">${Math.round(project.masterVolume * 100)}%</span>
           </div>
         </div>
@@ -2849,6 +3307,7 @@
         </div>
       </div>
     `;
+    initializeRotaryKnobs(master);
     master.querySelectorAll('[data-fx]').forEach(inp => {
       inp.addEventListener('input', () => {
         const prop = inp.dataset.fx;
@@ -2862,7 +3321,12 @@
     });
 
     wrap.appendChild(master);
-    els.detailBody.appendChild(wrap);
+    workspace.appendChild(wrap);
+    const masterEffects = document.createElement('div');
+    masterEffects.className = 'daw-effect-rack daw-master-effect-rack';
+    workspace.appendChild(masterEffects);
+    els.detailBody.appendChild(workspace);
+    renderEffectRack(masterEffects, project.masterFxChain, 'master', renderMixer);
   }
 
   /* ---------------------------------------------------------
