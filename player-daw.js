@@ -1499,6 +1499,7 @@
   let activeDetailTab = 'editor';
   let forcePianoRoll = false;
   let editorSnap = 1;
+  const FREE_SNAP = 0.05;
   let qwertyEnabled = true;
 
   let isPlaying = false;
@@ -2186,7 +2187,10 @@
     try { await sampleStore('readwrite', store => store.delete(id)); } catch { /* ignore */ }
     sampleBuffers.delete(id);
     userSamples = userSamples.filter(sample => sample.id !== id);
-    project.tracks.forEach(trk => { if (trk.sampleId === id) trk.sampleId = null; });
+    project.tracks.forEach(trk => {
+      if (trk.sampleId === id) trk.sampleId = null;
+      trk.clips.forEach(clip => { if (clip.sampleId === id) clip.sampleId = null; });
+    });
     saveAutosave();
     renderArrangement();
     refreshRackIfVisible();
@@ -2196,16 +2200,22 @@
     return userSamples.find(sample => sample.id === id)?.name || null;
   }
 
+  function clipSampleId(trk, clip) {
+    return (clip && clip.sampleId) || trk.sampleId || null;
+  }
+
   function trackSourceLabel(trk) {
-    if (trk.kind === 'audio') return sampleNameOf(trk.sampleId) || 'No sample';
+    if (trk.kind === 'audio') return 'AUDIO CLIPS';
     if (trk.kind === 'drum') return availableKits.find(kit => kit.id === trk.kitId)?.name || 'SYNTH 808';
     return SYNTH_PRESETS[trk.presetId]?.name || trk.presetId;
   }
 
   function preloadAssets() {
-    return Promise.all(project.tracks
-      .filter(trk => trk.kind === 'audio' && trk.sampleId)
-      .map(trk => ensureSampleBuffer(trk.sampleId).catch(() => null)));
+    const ids = new Set();
+    project.tracks.filter(trk => trk.kind === 'audio').forEach(trk => {
+      trk.clips.forEach(clip => { const id = clipSampleId(trk, clip); if (id) ids.add(id); });
+    });
+    return Promise.all([...ids].map(id => ensureSampleBuffer(id).catch(() => null)));
   }
 
   function refreshRackIfVisible() {
@@ -2229,7 +2239,8 @@
   }
 
   function scheduleAudioClip(ctx, dest, track, clip, when, stepDurationSec) {
-    const buffer = track.sampleId && sampleBuffers.get(track.sampleId);
+    const sampleId = clipSampleId(track, clip);
+    const buffer = sampleId && sampleBuffers.get(sampleId);
     if (!buffer) return;
     playBuffer(ctx, dest, buffer, when, 1, clip.lengthBars * STEPS_PER_BAR * stepDurationSec);
   }
@@ -2470,10 +2481,11 @@
     }
   }
 
-  async function auditionSample(track) {
-    if (!track || !track.sampleId) return;
+  async function auditionSample(track, clip) {
+    const sampleId = clipSampleId(track, clip);
+    if (!track || !sampleId) return;
     const ctx = ensureLiveAudio();
-    const buffer = await ensureSampleBuffer(track.sampleId).catch(() => null);
+    const buffer = await ensureSampleBuffer(sampleId).catch(() => null);
     if (!buffer) return;
     const tb = liveBus && liveBus.trackBuses.get(track.id);
     playBuffer(ctx, tb ? tb.input : ctx.destination, buffer, ctx.currentTime + 0.005, 1, 4);
@@ -2724,13 +2736,14 @@
           synthParams: Object.assign(clone(preset.params), t.synthParams || {}),
           clips: Array.isArray(t.clips) ? t.clips.map(c => ({
             id: String(c.id || uid('clp')),
-            startBar: Math.max(0, Math.floor(Number(c.startBar) || 0)),
-            lengthBars: clamp(Math.floor(Number(c.lengthBars) || 1), 1, 4096),
+            startBar: Math.max(0, Math.round((Number(c.startBar) || 0) * 64) / 64),
+            lengthBars: clamp(Math.round((Number(c.lengthBars) || 1) * 64) / 64, 1 / 16, 4096),
             name: String(c.name || 'Clip'),
+            sampleId: typeof c.sampleId === 'string' ? c.sampleId : null,
             notes: Array.isArray(c.notes) ? c.notes.map(n => ({
               pitch: clamp(Math.round(Number(n.pitch) || 60), 24, 108),
               step: Math.max(0, Number(n.step) || 0),
-              length: clamp(Number(n.length) || 1, 0.25, 64),
+              length: clamp(Number(n.length) || 1, 0.05, 64),
               vel: clamp(Number(n.vel ?? 0.8), 0.05, 1)
             })) : []
           })) : []
@@ -2792,20 +2805,13 @@
 
   function deleteClip(trk, clip) {
     if (!trk || !clip) return;
-    showProjectReplacementConfirmation(
-      'DELETE CLIP ?',
-      `Delete the clip "${clip.name}"? This cannot be undone.`,
-      'DELETE',
-      () => {
-        trk.clips = trk.clips.filter(c => c.id !== clip.id);
-        if (selectedClipId === clip.id) {
-          selectedClipId = trk.clips[0]?.id || null;
-        }
-        saveAutosave();
-        renderArrangement();
-        renderDetail();
-      }
-    );
+    trk.clips = trk.clips.filter(c => c.id !== clip.id);
+    if (selectedClipId === clip.id) {
+      selectedClipId = trk.clips[0]?.id || null;
+    }
+    saveAutosave();
+    renderArrangement();
+    renderDetail();
   }
 
   function getSelectedClip() {
@@ -2832,7 +2838,7 @@
           bass: makeRandomBassline,
           drums: makeRandomDrumLoop,
         };
-        clip.notes = generators[kind](style.value, clip.lengthBars);
+        clip.notes = generators[kind](style.value, Math.max(1, Math.round(clip.lengthBars)));
         saveAutosave();
         renderArrangement();
         renderDetail();
@@ -3263,6 +3269,11 @@
     els.playBtn.classList.toggle('is-playing', isPlaying);
   }
 
+  function barDelta(ev, startX) {
+    const raw = (ev.clientX - startX) / BAR_WIDTH;
+    return ev.altKey ? Math.round(raw * 64) / 64 : Math.round(raw);
+  }
+
   function renderArrangement() {
     const totalW = viewBars() * BAR_WIDTH;
 
@@ -3291,6 +3302,11 @@
       hdr.innerHTML = `
         <div class="daw-trk-top">
           <button type="button" class="daw-trk-swatch" title="Change Track Color" aria-label="Change Track Color"></button>
+          <span class="daw-trk-type" title="${trk.kind === 'drum' ? 'Drum Kit' : trk.kind === 'audio' ? 'Audio' : 'Instrument'}">${trk.kind === 'drum'
+            ? '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.3"><ellipse cx="8" cy="9" rx="5.5" ry="2.5"/><path d="M2.5 9v3c0 1.4 2.5 2.5 5.5 2.5s5.5-1.1 5.5-2.5V9M10 2.5 8 8M13 3 9 8"/></svg>'
+            : trk.kind === 'audio'
+              ? '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><path d="M1.5 8h1.5M5 5v6M7.5 2.5v11M10 5.5v5M12.5 4v8M14.5 8H15"/></svg>'
+              : '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.3"><rect x="1.5" y="3.5" width="13" height="9" rx="1"/><path d="M5.5 3.5v9M8 3.5v9M10.5 3.5v9"/></svg>'}</span>
           <input type="text" class="daw-trk-name" value="${escapeHtml(trk.name)}" aria-label="Track Name">
           <button type="button" class="daw-trk-del" title="Delete Track" aria-label="Delete track ${escapeHtml(trk.name)}">×</button>
         </div>
@@ -3332,14 +3348,21 @@
       });
 
       hdr.querySelector('.daw-trk-del').addEventListener('click', () => {
-        project.tracks = project.tracks.filter(t => t.id !== trk.id);
-        if (selectedTrackId === trk.id) {
-          selectedTrackId = project.tracks[0]?.id || null;
-          selectedClipId = project.tracks[0]?.clips[0]?.id || null;
-        }
-        saveAutosave();
-        rebuildLiveBus();
-        renderAll();
+        showProjectReplacementConfirmation(
+          'DELETE TRACK ?',
+          `Delete the track "${trk.name}" and all of its clips? This cannot be undone.`,
+          'DELETE',
+          () => {
+            project.tracks = project.tracks.filter(t => t.id !== trk.id);
+            if (selectedTrackId === trk.id) {
+              selectedTrackId = project.tracks[0]?.id || null;
+              selectedClipId = project.tracks[0]?.clips[0]?.id || null;
+            }
+            saveAutosave();
+            rebuildLiveBus();
+            renderAll();
+          }
+        );
       });
 
       hdr.querySelector('[data-act="mute"]').addEventListener('click', () => {
@@ -3415,7 +3438,7 @@
 
         const label = document.createElement('div');
         label.className = 'daw-clip-label';
-        label.textContent = trk.kind === 'audio' ? (sampleNameOf(trk.sampleId) || clip.name || 'Clip') : (clip.name || 'Clip');
+        label.textContent = trk.kind === 'audio' ? (sampleNameOf(clipSampleId(trk, clip)) || clip.name || 'Clip') : (clip.name || 'Clip');
 
         const resizeHandle = document.createElement('div');
         resizeHandle.className = 'daw-clip-resize';
@@ -3446,8 +3469,8 @@
             const startX = e.clientX;
             const origLen = clip.lengthBars;
             const onMove = (ev) => {
-              const deltaBars = Math.round((ev.clientX - startX) / BAR_WIDTH);
-              clip.lengthBars = Math.max(1, origLen + deltaBars);
+              const deltaBars = barDelta(ev, startX);
+              clip.lengthBars = Math.max(ev.altKey ? 1 / 16 : 1, origLen + deltaBars);
               clipEl.style.width = (clip.lengthBars * BAR_WIDTH - 4) + 'px';
             };
             const onUp = () => {
@@ -3477,7 +3500,7 @@
             currentLane.appendChild(ghostEl);
 
             const onMove = (ev) => {
-              const deltaBars = Math.round((ev.clientX - startX) / BAR_WIDTH);
+              const deltaBars = barDelta(ev, startX);
               targetStartBar = Math.max(0, origStart + deltaBars);
               ghostEl.style.left = (targetStartBar * BAR_WIDTH + 2) + 'px';
 
@@ -3520,7 +3543,7 @@
           const origStart = clip.startBar;
           let moved = false;
           const onMove = (ev) => {
-            const deltaBars = Math.round((ev.clientX - startX) / BAR_WIDTH);
+            const deltaBars = barDelta(ev, startX);
             if (deltaBars !== 0) moved = true;
             clip.startBar = Math.max(0, origStart + deltaBars);
             clipEl.style.left = (clip.startBar * BAR_WIDTH + 2) + 'px';
@@ -3609,7 +3632,7 @@
     els.editorToolbar.appendChild(clipNameInput);
 
     if (trk.kind === 'audio') {
-      const info = sampleNameOf(trk.sampleId);
+      const info = sampleNameOf(clipSampleId(trk, clip));
       els.detailBody.innerHTML = `<div class="daw-empty-detail">${info
         ? `Audio clip — plays “${escapeHtml(info)}” from the start of the clip.`
         : 'Audio clip — choose a sample in the RACK tab to play it from the start of the clip.'}</div>`;
@@ -3733,7 +3756,14 @@
     delBtn.innerHTML = ICONS.trash;
     delBtn.title = 'Delete Clip';
     delBtn.setAttribute('aria-label', 'Delete Clip');
-    delBtn.addEventListener('click', () => deleteClip(trk, clip));
+    delBtn.addEventListener('click', () => {
+      showProjectReplacementConfirmation(
+        'DELETE CLIP ?',
+        `Delete the clip "${clip.name}"? This cannot be undone.`,
+        'DELETE',
+        () => deleteClip(trk, clip)
+      );
+    });
     els.editorToolbar.appendChild(delBtn);
 
     if (useDrumSeq) {
@@ -3869,8 +3899,9 @@
             const startX = e.clientX;
             const origLen = n.length;
             const onMove = (ev) => {
-              const deltaSteps = Math.round(((ev.clientX - startX) / stepW) / editorSnap) * editorSnap;
-              n.length = clamp(origLen + deltaSteps, editorSnap, totalSteps - n.step);
+              const snap = ev.altKey ? FREE_SNAP : editorSnap;
+              const deltaSteps = Math.round(((ev.clientX - startX) / stepW) / snap) * snap;
+              n.length = clamp(origLen + deltaSteps, snap, totalSteps - n.step);
               noteEl.style.width = Math.max(8, n.length * stepW - 2) + 'px';
             };
             const onUp = () => {
@@ -3901,19 +3932,21 @@
       const rect = grid.getBoundingClientRect();
       const x = e.clientX - rect.left;
       const y = e.clientY - rect.top;
-      const rawStep = Math.floor((x / stepW) / editorSnap) * editorSnap;
-      const step = clamp(rawStep, 0, totalSteps - editorSnap);
+      const startSnap = e.altKey ? FREE_SNAP : editorSnap;
+      const rawStep = Math.floor((x / stepW) / startSnap) * startSnap;
+      const step = clamp(rawStep, 0, totalSteps - startSnap);
       const pitch = clamp(MAX_PITCH - Math.floor(y / rowH), MIN_PITCH, MAX_PITCH);
 
-      const newNote = { pitch, step, length: editorSnap, vel: 0.85 };
+      const newNote = { pitch, step, length: Math.max(startSnap, editorSnap), vel: 0.85 };
       clip.notes.push(newNote);
       auditionNote(trk, pitch, 0.85, 0.22);
       renderNotes();
 
       const startX = e.clientX;
       const onMove = (ev) => {
-        const deltaSteps = Math.round(((ev.clientX - startX) / stepW) / editorSnap) * editorSnap;
-        newNote.length = clamp(editorSnap + deltaSteps, editorSnap, totalSteps - step);
+        const snap = ev.altKey ? FREE_SNAP : editorSnap;
+        const deltaSteps = Math.round(((ev.clientX - startX) / stepW) / snap) * snap;
+        newNote.length = clamp(editorSnap + deltaSteps, snap, totalSteps - step);
         renderNotes();
       };
       const onUp = () => {
@@ -4240,6 +4273,7 @@
     const wrap = document.createElement('div');
     wrap.className = 'daw-synth-rack daw-sample-rack';
     const query = sampleSearch.trim().toLowerCase();
+    const selectedClip = getSelectedClip();
     const list = userSamples.filter(sample => !query || sample.name.toLowerCase().includes(query));
     wrap.innerHTML = `
       <div class="daw-sample-bar">
@@ -4249,7 +4283,7 @@
       </div>
       <div class="daw-sample-drop" id="dawSampleDrop">
         ${list.length ? list.map(sample => `
-          <div class="daw-rack-item daw-sample-item${trk.sampleId === sample.id ? ' is-active' : ''}" data-sample="${escapeHtml(sample.id)}" role="option">
+          <div class="daw-rack-item daw-sample-item${clipSampleId(trk, selectedClip) === sample.id ? ' is-active' : ''}" data-sample="${escapeHtml(sample.id)}" role="option">
             <span class="daw-sample-name">${escapeHtml(sample.name)}</span>
             ${sample.user ? '<button type="button" class="daw-sample-del" title="Delete sample" aria-label="Delete sample">×</button>' : ''}
           </div>`).join('')
@@ -4284,12 +4318,17 @@
           deleteSample(id);
           return;
         }
-        trk.sampleId = id;
+        const targetClip = getSelectedClip();
+        if (!targetClip) {
+          showToast('Select a clip in the timeline first.');
+          return;
+        }
+        targetClip.sampleId = id;
         await ensureSampleBuffer(id).catch(() => null);
         saveAutosave();
         renderArrangement();
         renderSynthRack();
-        auditionSample(trk);
+        auditionSample(trk, targetClip);
       });
     });
   }

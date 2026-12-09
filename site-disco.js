@@ -36,12 +36,13 @@
     toastTimer = setTimeout(() => toastEl.classList.remove('show'), 3200);
   }
 
-  function toggle() {
+  function toggle(silent) {
     ensureOverlay();
     // commit the initial (hidden) state so the ball descends on first activation
     void overlay.offsetWidth;
     const active = overlay.classList.toggle('is-active');
-    showToast(active ? 'Disco mode on — type DISCO again to turn it off.' : 'Disco mode off.');
+    if (active) window.dispatchEvent(new CustomEvent('secretmode', { detail: 'disco' }));
+    if (!silent) showToast(active ? 'Disco mode on — type DISCO again to turn it off.' : 'Disco mode off.');
     // the renderer registers its listener once its script has loaded
     const notify = () => {
       overlay.dispatchEvent(new CustomEvent('discochange', { detail: { active } }));
@@ -56,6 +57,10 @@
     if (active) music.play().catch(() => {});
     else { music.pause(); music.currentTime = 0; }
   }
+
+  addEventListener('secretmode', event => {
+    if (event.detail !== 'disco' && overlay && overlay.classList.contains('is-active')) toggle(true);
+  });
 
   addEventListener('keydown', event => {
     const target = event.target;
