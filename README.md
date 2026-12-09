@@ -34,7 +34,7 @@ Static portfolio and listening experience for **MNSX**, an experimental electron
 - Import audio (`mp3`, `wav`, `ogg`, `flac`, `m4a`, `aac`, `opus`) and MIDI (`mid`, `midi`) files. Imported tracks are kept in the browser and can be removed from the shelf.
 - MIDI files are rendered to WAV in the browser using `assets/soundfonts/microsoft_gm_4.sf2`.
 - Turntable playback includes hover previews, playback controls, a stereo level meter with pre-/post-effects monitoring, and a modular Web Audio FX rack (EQ, compressor, delay, reverb, vinyl grain and phaser).
-- The built-in DAW includes seven starter templates, stereo track/master metering, and per-track/master effects (compressor with makeup gain, reverb, limiter, stereo widener), plus project saves and WAV export to the record shelf.
+- The built-in DAW includes seven starter templates, stereo track/master metering, and per-track/master effects (compressor with makeup gain, reverb, limiter, stereo imager with width and stereoize controls), plus project saves and WAV export to the record shelf.
 - Cozy Listening opens a 3D room with adjustable time, time progression, and clear, cloudy, rain, storm and snow weather. Rain ambience fades in/out; storms also play randomized thunder strikes.
 - Optional skeuomorphic styling for the player, plus a persistent high-contrast mode and reduced-motion support.
 - No analytics or advertising trackers.

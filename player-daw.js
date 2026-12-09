@@ -77,10 +77,13 @@
       ],
     },
     stereoWidener: {
-      label: 'STEREO WIDENER',
-      defaults: { width: 1.25 },
+      label: 'STEREO IMAGER',
+      defaults: { width: 1, stereoize: false },
       controls: [
         { key: 'width', label: 'WIDTH', min: 0, max: 2, step: 0.05 },
+      ],
+      switches: [
+        { key: 'stereoize', label: 'STEREOIZE' },
       ],
     },
     limiter: {
@@ -417,6 +420,9 @@
         const fallback = definition.defaults[control.key];
         const value = Number(effect[control.key]);
         safeEffect[control.key] = clamp(Number.isFinite(value) ? value : fallback, control.min, control.max);
+      });
+      (definition.switches || []).forEach(toggle => {
+        safeEffect[toggle.key] = effect[toggle.key] === true;
       });
       normalized.push(safeEffect);
       return normalized;
@@ -1081,6 +1087,7 @@
       directSide.gain.value = -0.25;
       const delayedSide = ctx.createGain();
       delayedSide.gain.value = 0.25;
+      const stereoizeGain = ctx.createGain();
 
       input.connect(splitter);
       splitter.connect(mid, 0);
@@ -1099,9 +1106,10 @@
       mid.connect(decorrelationFilter);
       decorrelationFilter.connect(directSide);
       decorrelationFilter.connect(decorrelationDelay);
-      directSide.connect(side);
+      directSide.connect(stereoizeGain);
       decorrelationDelay.connect(delayedSide);
-      delayedSide.connect(side);
+      delayedSide.connect(stereoizeGain);
+      stereoizeGain.connect(side);
       leftMid.connect(merger, 0, 0);
       leftSide.connect(merger, 0, 0);
       rightMid.connect(merger, 0, 1);
@@ -1112,7 +1120,8 @@
       rightMid.gain.value = 1;
       leftSide.gain.value = width;
       rightSide.gain.value = -width;
-      return { id: effect.id, type: effect.type, input, output: merger, leftSide, rightSide };
+      stereoizeGain.gain.value = effect.stereoize ? 1 : 0;
+      return { id: effect.id, type: effect.type, input, output: merger, leftSide, rightSide, stereoizeGain };
     }
 
     const compressor = ctx.createDynamicsCompressor();
@@ -1164,6 +1173,7 @@
         const width = clamp(effect.width ?? 1.25, 0, 2);
         setParam(processor.leftSide.gain, width);
         setParam(processor.rightSide.gain, -width);
+        setParam(processor.stereoizeGain.gain, effect.stereoize ? 1 : 0);
       } else if (processor.type === 'limiter') {
         setParam(processor.compressor.threshold, clamp(effect.threshold ?? -1, -12, 0));
         setParam(processor.compressor.release, clamp(effect.release ?? 0.05, 0.01, 0.25));
@@ -3119,11 +3129,30 @@
       if (!definition) return;
       const card = document.createElement('section');
       card.className = 'daw-fx-unit';
+      const widthPercent = Math.round(clamp(effect.width ?? 1, 0, 2) * 100);
+      const imagerDisplay = effect.type === 'stereoWidener'
+        ? `<div class="daw-imager-display" role="img" aria-label="Stereo image width ${widthPercent}%">
+            <div class="daw-imager-display-head"><span>STEREO IMAGE</span><strong data-imager-width>${widthPercent}%</strong></div>
+            <div class="daw-imager-scale" style="--imager-position:${widthPercent / 2}%">
+              <span class="daw-imager-scale-fill"></span>
+              <span class="daw-imager-scale-marker"></span>
+            </div>
+            <div class="daw-imager-scale-labels"><span>MONO</span><span>ORIGINAL</span><span>WIDE</span></div>
+          </div>`
+        : '';
+      const switchesMarkup = (definition.switches || []).map(toggle => {
+        const enabled = effect[toggle.key] === true;
+        return `<button type="button" class="daw-fx-switch${enabled ? ' is-active' : ''}" data-fx-switch="${toggle.key}" aria-pressed="${enabled}">
+          <span>${toggle.label}</span>
+          <strong data-switch-state>${enabled ? 'ON' : 'OFF'}</strong>
+        </button>`;
+      }).join('');
       card.innerHTML = `
         <div class="daw-fx-unit-head">
           <strong>${definition.label}</strong>
           <button type="button" class="daw-fx-remove" aria-label="Remove ${definition.label}" title="Remove effect">${ICONS.trash}</button>
         </div>
+        ${imagerDisplay}
         <div class="daw-fx-controls">
           ${definition.controls.map(control => `
             <label class="daw-ctrl daw-knob-ctrl daw-fx-ctrl" data-fx-id="${escapeHtml(effect.id)}" data-fx-param="${control.key}">
@@ -3131,6 +3160,7 @@
               ${rotaryInputMarkup(control.min, control.max, control.step, effect[control.key], 'data-fx-control', control.key, `${definition.label} ${control.label}`)}
             </label>
           `).join('')}
+          ${switchesMarkup}
         </div>
       `;
       card.querySelector('.daw-fx-remove').addEventListener('click', () => {
@@ -3150,8 +3180,28 @@
           const value = Number(input.value);
           currentEffect[key] = value;
           control.querySelector('[data-fx-value]').textContent = formatEffectValue(key, value);
+          if (key === 'width' && currentEffect.type === 'stereoWidener') {
+            const widthPercent = Math.round(value * 100);
+            const display = card.querySelector('.daw-imager-display');
+            display.style.setProperty('--imager-position', `${value / 2 * 100}%`);
+            display.setAttribute('aria-label', `Stereo image width ${widthPercent}%`);
+            display.querySelector('[data-imager-width]').textContent = `${widthPercent}%`;
+          }
           if (key === 'decay') rebuildLiveBus();
           else syncLiveBusParams();
+          saveAutosave();
+        });
+      });
+      card.querySelectorAll('.daw-fx-switch').forEach(button => {
+        button.addEventListener('click', () => {
+          const currentEffect = chain.find(item => item.id === effect.id);
+          if (!currentEffect) return;
+          const key = button.dataset.fxSwitch;
+          currentEffect[key] = !currentEffect[key];
+          button.setAttribute('aria-pressed', String(currentEffect[key]));
+          button.classList.toggle('is-active', currentEffect[key]);
+          button.querySelector('[data-switch-state]').textContent = currentEffect[key] ? 'ON' : 'OFF';
+          syncLiveBusParams();
           saveAutosave();
         });
       });

@@ -1217,8 +1217,14 @@
     border: 1px solid #353531;
 }
 .daw-mixer-effect-rack {
+    flex: 0 0 clamp(240px, 40vh, 320px);
+    min-height: 240px;
+}
+.daw-mixer-effect-rack .daw-fx-list {
     flex: 1;
-    min-height: 140px;
+    min-height: 0;
+    overflow-y: auto;
+    align-content: flex-start;
 }
 .daw-fx-rack-head {
     display: flex;
@@ -1300,6 +1306,98 @@
 .daw-fx-ctrl em {
     font-size: .56rem;
     white-space: nowrap;
+}
+.daw-imager-display {
+    margin: 0 0 .6rem;
+    padding: .5rem .55rem;
+    background: #171715;
+    border: 1px solid #393934;
+}
+.daw-imager-display-head,
+.daw-imager-scale-labels {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    color: #a9a79f;
+    font-family: monospace;
+    font-size: .55rem;
+    letter-spacing: .04em;
+}
+.daw-imager-display-head {
+    margin-bottom: .45rem;
+}
+.daw-imager-display-head strong {
+    color: #7dff9b;
+    font-size: .62rem;
+    font-variant-numeric: tabular-nums;
+}
+.daw-imager-scale {
+    position: relative;
+    height: 8px;
+    overflow: visible;
+    background: #30302c;
+    border: 1px solid #4a4a43;
+}
+.daw-imager-scale::before {
+    position: absolute;
+    z-index: 1;
+    top: -3px;
+    bottom: -3px;
+    left: 50%;
+    width: 1px;
+    background: #d7d5cd;
+    opacity: .8;
+    content: "";
+}
+.daw-imager-scale-fill {
+    display: block;
+    width: var(--imager-position, 50%);
+    height: 100%;
+    background: linear-gradient(90deg, #317b47, #7dff9b);
+}
+.daw-imager-scale-marker {
+    position: absolute;
+    top: -3px;
+    left: var(--imager-position, 50%);
+    width: 3px;
+    height: 12px;
+    background: #f0eee7;
+    box-shadow: 0 0 5px rgba(125, 255, 155, .7);
+    transform: translateX(-50%);
+}
+.daw-imager-scale-labels {
+    margin-top: .35rem;
+    font-size: .5rem;
+}
+.daw-fx-switch {
+    display: flex;
+    min-height: 56px;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: .25rem;
+    padding: .35rem .2rem;
+    color: #b5b3aa;
+    background: #1b1b19;
+    border: 1px solid #494943;
+    font-family: monospace;
+    font-size: .55rem;
+    cursor: pointer;
+}
+.daw-fx-switch strong {
+    color: #88867f;
+    font-size: .62rem;
+}
+.daw-fx-switch.is-active {
+    border-color: #4a8f5d;
+    background: #202a22;
+}
+.daw-fx-switch.is-active strong {
+    color: #7dff9b;
+}
+.daw-fx-switch:focus-visible {
+    outline: 1px solid #7dff9b;
+    outline-offset: 2px;
 }
 .daw-fx-empty {
     padding: .35rem 0;
