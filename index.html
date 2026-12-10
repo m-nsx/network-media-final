@@ -466,6 +466,11 @@
         (function(){
             const prefersReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
             if(prefersReduced) return;
+            // Chrome keeps its native (non smooth) scrolling
+            if(/Chrome|Chromium|Edg\//.test(navigator.userAgent)){
+                document.documentElement.style.scrollBehavior = 'auto';
+                return;
+            }
 
             // Parameters for smooth scroll
             const WHEEL_MULTIPLIER = 0.70;
